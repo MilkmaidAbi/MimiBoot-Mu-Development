@@ -498,9 +498,26 @@ def pack_mcu(a, payload, base, arch, handoff):
     return load_type, load_addr
 
 
+def pack_riscv(a, payload, base):
+    """RISC-V boards (not RP2350): an image runs where it is linked, in place in its slot
+    (linked at <slot address> + 0x1000) or from RAM. RISC-V parts put flash and RAM
+    anywhere, so --load says which; without it, 0x80000000 and up is RAM (QEMU virt,
+    SiFive boards) and anything below runs in place."""
+    load = getattr(a, "load", None) or ("ram" if base >= 0x80000000 else "xip")
+    if base % 4 or len(payload) < 4:
+        die("a RISC-V image starts on a 4-byte boundary with at least one instruction")
+    if load == "ram":
+        return LOAD_RAM, base
+    if base % 256:
+        die("the image (0x%08x) must sit 0x1000 into a slot: link at <slot address> + 0x1000" % base)
+    return LOAD_CHAIN, 0
+
+
 def cmd_pack(a):
     payload, base, arch, handoff, vectors = read_input(a.input, int(a.load_addr, 0) if a.load_addr else None, a.target)
-    if not a.target.startswith("rp2"):
+    if arch == ARCH_RISCV and not a.target.startswith("rp2"):
+        load_type, load_addr = pack_riscv(a, payload, base)
+    elif not a.target.startswith("rp2"):
         load_type, load_addr = pack_mcu(a, payload, base, arch, handoff)
     elif XIP_BASE <= base < XIP_BASE + (16 << 20):
         if base != XIP_BASE:
@@ -1135,6 +1152,8 @@ def main():
     p.add_argument("--key", help="sign with this secret key file"); p.add_argument("--arch", choices=["arm", "riscv"],
                                                                                     help="refuse to pack anything else")
     p.add_argument("--load-addr", help=".bin only: where it runs (default flash)")
+    p.add_argument("--load", choices=["xip", "ram"],
+                   help="RISC-V boards: run in place from the slot, or from RAM (default: RAM at 0x80000000 and up)")
     p.add_argument("--stage1", action="store_true", help="a two-stage build's stage 1 (MuConfigurator builds these itself)")
     p.add_argument("--encrypt", metavar="PUB", help="encrypt the payload for the board whose key is PUB (mbtool keygen --type x25519)")
     p.add_argument("--encrypt-keylen", type=int, choices=[128, 256], default=128, help="AES key size (default 128)")

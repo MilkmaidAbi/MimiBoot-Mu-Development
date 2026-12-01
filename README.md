@@ -1,209 +1,99 @@
-# MimiBoot-Mu
+# Slyvixen
 
-> This project is actively maintained by me! It's not a one off AI nmade project. I use this project to dogfood other projects and I intend to keep developing it. Not trying to reinvent the wheel - proper bootloaders exist, this project exists because me and my friends needed a custom solution that's cross-platform. I am just slow on progress because boards are expensive and I have limited ability to test hardware support.
+A bootloader built like a kernel: one source tree, compiled down for each
+board, with the architecture code, the drivers and the boards kept apart so
+a new chip is mostly a new driver or board file.
 
-A bootloader for microcontrollers that you configure like a Linux kernel. It runs on the
-RP2040 and RP2350, STM32, Nordic nRF51 and nRF52, Microchip SAM D21 and D51, and classic
-AVRs such as the ATmega328P on an Arduino Uno. (I would add more Microcontrollers but tbh
-I am at the limit of my knowledge, not used to PIC etc fully yet)
+Slyvixen grows out of MimiBoot-Mu. Its 32-bit core (Komorebi) and its 1–2 KB
+AVR core (Lite) now live in one tree: the 32-bit kernel, and a micro kernel
+for boot regions of a few KB, sharing the drivers, the build and the formats.
+Everything MimiBoot-Mu does still works the same way, with the same image,
+log and handoff formats, so its tools and images keep working. What it does
+is described in [docs/MimiBoot-Mu.md](docs/MimiBoot-Mu.md).
 
-You run **MuConfigurator** (`python muconfigurator.py`), pick your board, switch features
-on or off, and build. The binary contains only what you picked. Change your mind later,
-rerun it, rebuild.
+This is a research project, not a product.
 
-<p align="center">
-  <img src="assets/muconfigurator-boards.png" alt="MuConfigurator: picking a board by maker" width="860">
-</p>
+## The tree
 
-<details>
-<summary><b>More of MuConfigurator</b> (click to open)</summary>
-<br>
+```
+kernel/         the boot decision: policy, image checks, formats, stage 0, mailbox, control
+kernel/micro/   the micro kernel (megaAVR today): decide, check, start
+state/          what persists: boot log, config file, GRUB syntax, protected store
+console/        boot menu and shell
+proto/          wire protocols: uploads, SMP (mcumgr), STK500v1
+crypto/         SHA-2, Ed25519, ECDSA P-256, LMS, AES/X25519
+arch/           arm/cortex-m, avr, riscv: entry, starting images, faults, memory model
+drivers/        flash/  serial/  timer/  gpio/  usb/ - one file per hardware block
+soc/            chip families that need more than drivers (STM32, nRF, SAM D, RP2040/RP2350)
+boards/         a board wires drivers into a platform: qemu/riscv-virt
+include/sly/        the kernel's own interfaces (platform.h: the device classes)
+include/slyvixen/   formats shared with apps and host tools (image, log, handoff, record)
+client/         the library apps link to talk to the bootloader
+tools/          mbtool (pack, sign, upload), MuConfigurator (build)
+tests/          host simulator, fuzzers, QEMU (STM32, nRF51, RISC-V), simavr
+```
 
-<p align="center">
-  <img src="assets/muconfigurator-nucleo.png" alt="The STMicroelectronics boards, by category" width="860"><br>
-  <sub>A maker's boards, by category, with every board listed on the right.</sub>
-</p>
+## How the pieces meet
 
-<p align="center">
-  <img src="assets/muconfigurator-board-details.png" alt="The Nucleo boards, with how far each has been tested" width="860"><br>
-  <sub>Each board says how far it has been tested: <i>hardware</i> ran on a real board, <i>built</i> only compiles.</sub>
-</p>
+The kernel never touches hardware. It talks to a **platform**, a set of
+device classes defined in [include/sly/platform.h](include/sly/platform.h):
 
-<p align="center">
-  <img src="assets/muconfigurator-home.png" alt="The home screen for a Nucleo-F103RB" width="860"><br>
-  <sub>The home screen: what the configuration does, a flash gauge against the bootloader's region, and the build.</sub>
-</p>
+| class | what it is | examples |
+|---|---|---|
+| `trust` | keys and the signature policy (build-time constants) | |
+| `flash` | an erasable, programmable store; operations take the device, so one driver serves several chips | STM32 flash, nRF NVMC, SAM D NVMCTRL, CFI parallel NOR |
+| `console` | a byte stream for the menu, shell and uploads | STM32 USART, 16550, SAM D USB CDC |
+| `wdt` | the watchdog | IWDG, nRF WDT |
+| `sys` | time, resets, power, randomness, the menu key | |
+| `boot` | the architecture's side: can this start, launch it, RAM images | arch/arm, arch/riscv |
 
-<p align="center">
-  <img src="assets/muconfigurator-slots.png" alt="Slots and updates options" width="860"><br>
-  <sub>Slots and updates. Options that depend on another one say so; each shows what it costs in flash.</sub>
-</p>
+Drivers export these; a board composes them. A board without a console or a
+watchdog points at `sly_console_none` / `sly_watchdog_none`.
+[boards/qemu/riscv-virt/board.c](boards/qemu/riscv-virt/board.c) is the
+shortest complete example: a CFI flash driver for the slots, a 16550 console,
+the CLINT clock, and RISC-V's launch code.
 
-<p align="center">
-  <img src="assets/muconfigurator-security.png" alt="Checks and security options" width="860"><br>
-  <sub>Checks and security, with the help for the selected option on the right.</sub>
-</p>
+The micro kernel uses the same layout with smaller contracts
+([include/sly/micro.h](include/sly/micro.h)): `arch/avr/head.S` and
+`arch/avr/boot.c`, a flash, a UART, a timer and an LED driver, `proto/stk500.c`
+and `kernel/micro/micro.c`, built together with link-time optimisation so the
+split costs no bytes.
 
-</details>
+## Status
 
-**Documentation:** https://milkmaidabi.github.io/MimiBoot-Mu-Docs/ ·
-[feature matrix](https://milkmaidabi.github.io/MimiBoot-Mu-Docs/matrix.html) ·
-[before you flash](https://milkmaidabi.github.io/MimiBoot-Mu-Docs/before-you-flash.html)
-
-> **Status: most of this hasn't run on real hardware yet.** Earlier builds of the
-> RP2040 and RP2350 ports have run on real boards, and 3.0.0 has run on a Nucleo-F103RB
-> (uploads, A/B updates with trials, the OS hooks, signatures). Everything else has run
-> in emulators (QEMU, simavr), against register models, or has only been compiled.
-> **On STM32, only the F0/F1/F3 flash driver has run on a chip**: keep an ST-Link on SWD
-> while you try a board, and check that you can connect under reset before you start. On
-> nRF and SAM D, have an SWD probe ready; on AVR, an ISP programmer. The
-> [feature matrix](https://milkmaidabi.github.io/MimiBoot-Mu-Docs/matrix.html) shows how
-> far each feature has been tested on each board.
-
-## Why
-
-There are good bootloaders already: Optiboot on AVR, the UF2 bootloaders on SAM D and
-nRF52, MCUboot for Zephyr, the ROM loaders chips ship with. Each is one fixed design for
-one family. If you want something it doesn't do, you end up patching it.
-
-MimiBoot-Mu goes the other way. Every feature is a build option, the same options exist
-on every chip that can support them, and turning one off removes its code. The smallest
-build on an Uno is under 1 KB and only starts the app. A big one on an STM32 or nRF52
-does signed A/B updates with rollback, a boot menu, uploads over a serial console or
-mcumgr, and lets the running OS reboot, power off, roll back or pick its next boot,
-in 30 to 50 KB. Most setups sit in between, and you move between them by flipping
-options instead of switching bootloaders.
-
-It's built for prototyping and for fiddling with: convenient first, and easy to bend.
-
-## What it can do
-
-On the 32-bit chips (the full core, codename Komorebi):
-
-- **Slots**: one image, an A/B pair, or A/B plus a golden recovery image, plus extra
-  slots for things you boot on purpose.
-- **Safe updates**: new images get a few trial boots and roll back if the app never
-  confirms itself, or are trusted once they check out, for firmware that knows nothing
-  about MimiBoot. A crash-loop guard and a watchdog during trials.
-- **Checks**: SHA-256 on every boot, on the first boot only, or never.
-- **Signatures**: Ed25519, ECDSA P-256 and LMS (hash-based, post-quantum, RFC 8554), in
-  any mix, optionally refusing anything unsigned. Anti-rollback floors, key revocation,
-  a signed boot config.
-- **Image formats**: MimiBoot's own, Zephyr / MCUboot images signed with imgtool, and
-  plain binaries (FreeRTOS, bare metal, Arduino). Encrypted images in MCUboot's scheme.
-  Images that run from RAM.
-- **Console**: on a UART or USB, with a boot menu, a command line, uploads with
-  `mbtool install`, mcumgr (SMP), and a boot config file with GRUB-style entries. It can
-  be locked behind a signed unlock.
-- **OS hooks**: the running OS learns how it was started and how the previous run ended
-  (a reboot, an update, a panic with its message and address, the watchdog). It can ask
-  for its next boot (the menu, another entry or slot, flash mode, the ROM loader) without
-  writing flash, reboot with a reason, report a crash, roll back, or power off. `mbctl`
-  puts all of it into your app's own shell, the way `bootctl` and `grub-reboot` do on
-  Linux. See [docs/OS-INTEGRATION.md](docs/OS-INTEGRATION.md).
-- **Lock-down**: write-protect the bootloader before the app starts and keep the debug
-  port shut (nRF), wipe the bootloader's RAM before the jump, a measured-boot record for
-  the app. `mbtool provision` prints the fuse and option-byte steps for each chip. What
-  holds against whom is in [docs/SECURITY.md](docs/SECURITY.md).
-- **Updating itself**: a two-stage build has a small fixed stage 0 and two copies of the
-  rest, so a bootloader update can't brick the board.
-
-On AVR (the Lite core, 1 to 2 KB):
-
-- STK500 uploads, so the Arduino IDE and avrdude work unchanged.
-- A CRC-32 check of the app on every boot, trial boots, and a flash-write service apps
-  can use to stage an update that the bootloader installs.
-
-[docs/OPTIONS.md](docs/OPTIONS.md) lists every option and what it costs in flash.
-
-## Boards
-
-| Family | Boards |
+| target | state |
 |---|---|
-| RP2040, RP2350 | Raspberry Pi Pico, Pico 2 (Arm or RISC-V), Waveshare RP2350-LCD |
-| STM32 F0, F1, F2, F3, F4, F7, L4, G0, G4 | Nucleo boards, Blue Pill, Black Pill F401/F411, F4 Discovery |
-| nRF51822, nRF52832/833/840/810/811/820 | Nordic DKs, Feather nRF52840, XIAO nRF52840, Nano 33 BLE, micro:bit v1/v2 |
-| SAM D21, SAM D51 | Arduino Zero, MKR boards, Feather M0/M4, Trinket M0, XIAO SAMD21, Wio Terminal |
-| ATmega328P, 168, 644P, 1284P, 2560 | Uno, Nano, Pro Mini, Mega and friends |
+| STM32, nRF51/52, SAM D21/D51 (Cortex-M) | from MimiBoot-Mu: every board builds; STM32F405, STM32F100 and nRF51 run in QEMU (86 checks); one Nucleo-F103RB ran MimiBoot-Mu 3.0.0 on hardware |
+| RP2040, RP2350 | build with Pico SDK 2.2.0 (2.3 moved the SDK linker scripts the build edits) |
+| megaAVR (micro kernel) | every board builds at the same size as MimiBoot-Mu Lite (Uno 1604 B); runs in simavr with real avrdude uploads |
+| RISC-V (QEMU virt) | new: boots in place from flash bank 1, boot log and uploads through the CFI driver, trial rollback, all in QEMU |
 
-54 boards in all. A board for a chip that's already supported is a few lines in
-`config/targets.toml`. What ran where is in
-[docs/HARDWARE-STATUS.md](docs/HARDWARE-STATUS.md).
+Known problems carried over from MimiBoot-Mu are listed in [BUGS.md](BUGS.md);
+they are fixed after the port reaches parity, each with a regression test.
 
-## Getting started
+Next: the build moves to Kconfig (kconfiglib), with options and source lists
+next to the code they belong to, and MuConfigurator on top of it.
 
-You need Python 3.11+ and the toolchain for your chip: the Arm GNU Toolchain for STM32,
-nRF and SAM D, avr-gcc (the one the Arduino IDE installs is fine), or the Pico SDK for RP
-boards. `python muconfigurator.py toolchains` shows what it found. On Windows the menu
-also needs `pip install windows-curses`.
+## Building and testing
 
-```
-python muconfigurator.py              # pick a board, change options, build
-python muconfigurator.py build        # build the current .config
-```
-
-The home screen says what your configuration does, lists what you changed from the
-board's defaults, and shows anything wrong (Enter on it goes to the fix). A gauge under
-the title shows how much of the bootloader's flash it takes. `u` undoes, `d` puts an
-option back to its default, `/` finds options or boards as you type.
-
-Without the menu:
+Linux or WSL. The images that MimiBoot-Mu sized its regions for come from Arm
+GNU Toolchain 15.2.rel1 and avr-gcc 7.3 (Arduino's); newer distribution
+compilers make some boards too big for their regions.
 
 ```
-python muconfigurator.py defconfig nucleo-f411re
-python muconfigurator.py preset hobby          # minimal / hobby / product / secure
-python muconfigurator.py set IMG_MCUBOOT=y BOOT_VERIFY=once
-python muconfigurator.py build
+python3 muconfigurator.py                    # pick a board, build (Cortex-M, AVR, RP)
+make -f boards/qemu/riscv-virt/Makefile      # the RISC-V board (riscv64-unknown-elf-gcc + picolibc)
+
+python3 tests/run.py                         # the kernel on the host: simulated flash, power cuts, crypto
+python3 tests/test_profiles.py               # the kernel with features switched off
+python3 tests/test_muconfigurator.py --build-all
+python3 tests/qemu/test_qemu.py              # STM32 + nRF51 in QEMU
+python3 tests/qemu/test_riscv.py             # RISC-V in QEMU
+python3 tests/avr/test_avr.py                # the micro kernel in simavr with avrdude
 ```
-
-Builds land in `~/MimiBoot/<board>/` unless you set another folder. With the binary you
-get a flash map that says where to link your app, linker snippets, a Zephyr partition
-overlay, the list of files your app needs for the client library, and on AVR the fuse
-value and a `boards.txt` entry. It can also export the exact sources it compiled, with a
-Makefile.
-
-Then read [before you flash](https://milkmaidabi.github.io/MimiBoot-Mu-Docs/before-you-flash.html).
-
-## Tests
-
-```
-python tests/run.py                              # the core on the host
-python tests/test_profiles.py                    # the core with features switched off
-python tests/test_muconfigurator.py --build-all  # the configurator; every board compiles
-python tests/qemu/test_qemu.py                   # STM32 and nRF51 in QEMU
-python tests/test_sim_flash.py                   # SAM D flash driver against a model
-python tests/avr/test_avr.py                     # AVR in simavr with avrdude (Linux/WSL)
-python tests/fuzz/run_fuzz.py                    # libFuzzer on the input parsers (Linux)
-```
-
-CI runs these on every push.
-
-## Source layout
-
-```
-muconfigurator.py   MuConfigurator: menu, command line, builder
-config/             features.toml (the options), targets.toml (chips and boards)
-tools/mu/           MuConfigurator's code
-tools/mbtool.py     pack, sign, encrypt and upload images; keys; provisioning
-core/               the full core (Komorebi)
-port/               RP2040/RP2350 (Pico SDK), Cortex-M, and the STM32 / nRF / SAM D parts
-lite/               the AVR core
-client/             the app library and mbctl
-docs/               test status, security, OS integration, options, Zephyr / FreeRTOS
-```
-
-## History
-
-> This proj goes all the way back to like Dec 2025 or smth iirc, kinda lost the git
->  history because I deleted the repo during a iffy moment of bad mental health
-> Some stuff was like poorly reimplemented and all. tryna recreate it.
 
 ## License
 
-MIT. The STK500 code was written from Atmel's AVR061 application note. The ECDSA
-arithmetic is micro-ecc (BSD 2-clause, `third_party/micro-ecc`). The USB console uses
-TinyUSB 0.21.0 (MIT, `third_party/tinyusb`), Arm's CMSIS 6.4.0 core headers
-(Apache-2.0, `third_party/cmsis`) and Microchip's SAM D USB and NVMCTRL register headers
-(Apache-2.0, `third_party/microchip`), all unmodified, with their licence files next to
-them. The AES in `crypto/enc.c` is adapted from BearSSL's constant-time implementation
-(MIT, Thomas Pornin; the notice is in the file).
+MIT, as MimiBoot-Mu. Third-party code in `third_party/` keeps its own licence
+(micro-ecc BSD-2-Clause, TinyUSB MIT, CMSIS and Microchip headers Apache-2.0);
+the AES in `crypto/enc.c` is adapted from BearSSL (MIT).
