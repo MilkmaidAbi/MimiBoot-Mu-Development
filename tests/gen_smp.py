@@ -129,6 +129,9 @@ def main():
     print(c_array("smp_erase_b", frames(img.ImageEraseRequest(slot=1, sequence=7))))
     print(c_array("smp_erase_a", frames(img.ImageEraseRequest(slot=0, sequence=11))))
     print(c_array("smp_slot_info", frames(img.ImageSlotInfoReadRequest(sequence=8))))
+    # attacks on the running image: an upload naming its slot ("image" 1 = slot a), an erase out of range
+    print(c_array("smp_upload_to_a", upload(image, chunks, image_no=1, stop_after=1)))
+    print(c_array("smp_erase_255", frames(img.ImageEraseRequest(slot=255, sequence=12))))
     print(c_array("smp_reset", frames(osm.ResetWriteRequest(sequence=9))))
 
 

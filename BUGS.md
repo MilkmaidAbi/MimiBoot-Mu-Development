@@ -26,15 +26,17 @@ found by reading the code only.
    golden floor. A log record (app-writable) that marks an older golden image
    NEW boots it.
 
-3. **An SMP upload can erase the active, confirmed image**
-   `proto/smp.c` `image_erase()` refuses the active GOOD slot, but
-   `image_upload()` with `"image": N` naming that slot erases it on the first
-   chunk. SECURITY.md says SMP never erases the active confirmed image.
+3. **FIXED: An SMP upload could erase the active, confirmed image**
+   `proto/smp.c` `image_erase()` refused the active GOOD slot, but
+   `image_upload()` with `"image": N` naming that slot erased it on the first
+   chunk. Uploads now refuse it too, unless the board has a single slot (that
+   layout replaces the image in place). Test: `smp_upload_to_a`.
 
-4. **Out-of-bounds read in SMP erase**
-   `proto/smp.c:582` indexes `log->cur.slot[slot]` before
-   `slot_ok_for_writes()` range-checks `slot` (UBSan: index 255 out of bounds
-   with `"slot": 255` on a fresh log). Fix: check first.
+4. **FIXED: Out-of-bounds read in SMP erase**
+   `proto/smp.c` indexed `log->cur.slot[slot]` before `slot_ok_for_writes()`
+   range-checked `slot` (UBSan: index 255 out of bounds with `"slot": 255` on a
+   fresh log). The range check comes first now. Test: `smp_erase_255` on a fresh
+   board; `tests/run.py` runs the host tests under ASan + UBSan on Linux.
 
 5. **CFG_SIGNED costs 4 Ed25519 verifications per config load**
    `state/config.c` `sly_config_load()` calls `newest()` twice, and each call

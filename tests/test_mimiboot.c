@@ -2143,6 +2143,19 @@ static void test_smp(void) {
     smp_run();
     CHECK(HAS(0, "\x63" "err") && slot_intact(SLY_SLOT_A), "erasing the active good slot is refused");
     CHECK(!HAS(1, "\x63" "err") && sly_image_read_header(&sim_port, SLY_SLOT_B, &in) != SLY_OK, "slot b erased");
+
+    printf("SMP: an upload naming the active slot, an erase of a slot that doesn't exist (BUGS.md 3, 4)\n");
+    good_a();
+    SMP_ADD(smp_upload_to_a);
+    SMP_ADD(smp_erase_255);
+    smp_run();
+    CHECK(smp_rx_n == 2 && HAS(0, "\x63" "err") && slot_intact(SLY_SLOT_A),
+          "an upload to the running, confirmed image is refused before anything is erased");
+    CHECK(HAS(1, "\x63" "err"), "slot 255: refused");
+    sim_reset();                                    // a fresh log: nothing active (0xFF), so slot 255 "matches" it
+    SMP_ADD(smp_erase_255);
+    smp_run();
+    CHECK(smp_rx_n == 1 && HAS(0, "\x63" "err"), "slot 255 on a fresh board: refused, the log never indexed with it");
     SMP_ADD(smp_reset);
     CHECK(smp_run() == SIM_REBOOT && smp_rx_n == 1, "reset: the reply goes out, then the reboot");
 }

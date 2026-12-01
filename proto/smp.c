@@ -336,11 +336,24 @@ static int update_slot(const sly_platform_t* p, const sly_bcl_t* log) {
     return log->cur.active == ab[0] ? ab[1] : ab[0];
 }
 
+// A slot an upload or an erase may write. In range first: nothing below indexes
+// the log with a slot number a client sent before this says it exists.
 static bool slot_ok_for_writes(const sly_platform_t* p, int slot) {
     if (slot < 0 || slot >= p->layout->n_slots) return false;
     if (sly_slot_role(p, slot) == SLY_ROLE_GOLDEN) return false;            // no "force" in mcumgr
     if (p->boot->stage1_slot && p->boot->stage1_slot() == slot) return false;         // the bootloader running now
     return true;
+}
+
+// the image that runs and is confirmed: the one thing left to boot if an update goes wrong
+static bool active_good(const sly_bcl_t* log, int slot) {
+    return slot == log->cur.active && log->cur.slot[slot].state == SLY_ST_GOOD;
+}
+
+static int ab_slots(const sly_platform_t* p) {
+    int n = 0;
+    for (int i = 0; i < p->layout->n_slots; i++) n += sly_slot_role(p, i) == SLY_ROLE_AB;
+    return n;
 }
 
 /* the header sector's TLV list an upload may carry (from byte 256): a key envelope, an LMS signature */
@@ -506,7 +519,12 @@ static int image_upload(const sly_platform_t* p, const sly_bcl_t* log, const req
         if (!q->has_len) return IE_INVALID_LENGTH;
         memset(&up, 0, sizeof(up));
         up.slot = q->has_image && q->image ? (int)q->image - 1 : update_slot(p, log);
-        if (!slot_ok_for_writes(p, up.slot)) { *mgmt = E_ACCESS; return IE_INVALID_SLOT; }
+        // never over the running, confirmed image while an update has somewhere else to go
+        // (with a single slot it has nowhere else: that layout replaces the image in place)
+        if (!slot_ok_for_writes(p, up.slot) || (active_good(log, up.slot) && ab_slots(p) > 1)) {
+            *mgmt = E_ACCESS;
+            return IE_INVALID_SLOT;
+        }
         up.len = q->len;
         if (q->has_sha && q->sha_n == 32) { memcpy(up.sha, q->sha, 32); up.has_sha = true; }
         sly_sha256_init(&up.fsha);
@@ -579,8 +597,7 @@ static int image_state(const sly_platform_t* p, sly_bcl_t* log, const req_t* q, 
 static int image_erase(const sly_platform_t* p, const sly_bcl_t* log, const req_t* q, int* mgmt) {
     *mgmt = E_INVAL;
     int slot = q->has_slot ? (int)q->slot : update_slot(p, log);
-    bool active_good = slot == log->cur.active && log->cur.slot[slot].state == SLY_ST_GOOD;
-    if (!slot_ok_for_writes(p, slot) || active_good) { *mgmt = E_ACCESS; return IE_INVALID_SLOT; }
+    if (!slot_ok_for_writes(p, slot) || active_good(log, slot)) { *mgmt = E_ACCESS; return IE_INVALID_SLOT; }
     if (sly_slot_erase(p, slot, p->layout->slot[slot].size - SLY_IMG_PAYLOAD_OFF) != SLY_OK) { *mgmt = E_UNKNOWN; return IE_FLASH_ERASE; }
     if (up.on && up.slot == slot) up.on = false;
     rsp_n = 8;
