@@ -7,6 +7,12 @@ from pathlib import Path
 from . import gen
 from .build import BuildError, _run, _sizes, _tool, avr_gcc
 from .model import ROOT, Config, parse_size
+from .sources import MICRO_AVR
+
+# -flto: the micro kernel is split into arch / driver / protocol files, and link-time
+# optimisation inlines across them as if they were one
+CFLAGS = ["-Os", "-flto", "-std=gnu11", "-Wall", "-Wextra", "-ffunction-sections", "-fdata-sections",
+          "-fno-split-wide-types", "-mrelax", "-fno-jump-tables"]
 
 # hfuse with BOOTRST programmed and BOOTSZ = 00, as Arduino ships these chips;
 # BOOTSZ sits in the extended fuse on the ATmega168.
@@ -33,9 +39,9 @@ def build_avr(cfg: Config, out: Path, log=print) -> dict:
         hdr = out / "mu_config.h"
         hdr.write_text(gen.avr_header(cfg, boot))
         elf = out / "mimiboot-lite.elf"
-        cmd = [gcc, f"-mmcu={mcu}", f"-DF_CPU={f_cpu}UL", "-Os", "-std=gnu11", "-Wall", "-Wextra",
-               "-ffunction-sections", "-fdata-sections", "-fno-split-wide-types", "-mrelax", "-fno-jump-tables",
-               "-include", hdr.as_posix(), "-I.", "-Iinclude", "arch/avr/micro.c", "-nostartfiles", "-Wl,--gc-sections",
+        cmd = [gcc, f"-mmcu={mcu}", f"-DF_CPU={f_cpu}UL", *CFLAGS,
+               "-include", hdr.as_posix(), "-I.", "-Iinclude", "-Iarch/avr/include", *MICRO_AVR,
+               "-nostartfiles", "-Wl,--gc-sections",
                f"-Wl,--section-start=.text=0x{flash - boot:x}", f"-Wl,-Map={(out / 'mimiboot-lite.map').as_posix()}"]
         if api:
             cmd += [f"-Wl,--section-start=.mu_api=0x{flash - 8:x}", "-Wl,-u,sly_micro_api_table"]
@@ -76,9 +82,9 @@ def build_avr(cfg: Config, out: Path, log=print) -> dict:
     ld = [f"-Wl,--section-start=.text=0x{flash - boot:x}"]
     if api:
         ld += [f"-Wl,--section-start=.mu_api=0x{flash - 8:x}", "-Wl,-u,sly_micro_api_table"]
-    recipe = {"cc": "avr-gcc", "sources": ["arch/avr/micro.c"], "headers": ["include/slyvixen/micro.h"],
-              "cflags": [f"-mmcu={mcu}", f"-DF_CPU={f_cpu}UL", "-Os", "-std=gnu11", "-Wall", "-Wextra",
-                         "-ffunction-sections", "-fdata-sections", "-fno-split-wide-types", "-mrelax", "-fno-jump-tables"],
+    recipe = {"cc": "avr-gcc", "sources": list(MICRO_AVR),
+              "headers": ["include/slyvixen/micro.h", "include/sly/micro.h", "arch/avr/include/sly/arch.h"],
+              "cflags": [f"-mmcu={mcu}", f"-DF_CPU={f_cpu}UL", *CFLAGS, "-Iarch/avr/include"],
               "include": "mu_config.h", "ldflags": ["-nostartfiles", "-Wl,--gc-sections", *ld],
               "config": "mu_config.h", "target": "mimiboot-lite", "hex_args": ["-R", ".eeprom"]}
     info = {"board": t.name, "core": "lite", "build": "avr", "flash_used": text + (8 if api else 0), "flash_region": boot,
