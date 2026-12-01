@@ -40,7 +40,7 @@ To check whether a given image may run on a board:
 
 It prints the signature check, the security version and the target. Compare
 the security version with the board's floor (`log` on the console, or
-`mb_client_status()` in the app).
+`sly_client_status()` in the app).
 
 ## What is checked before an image starts
 
@@ -79,7 +79,7 @@ What is kept, and where:
   `SIGNED | LMS`, its key id is the first 4 bytes of the key's `I`, and the
   signed bytes are the same as for Ed25519.
 - At boot the signature is read from flash as it is checked: about 300 bytes
-  of stack, no buffer. Uploads (console `recv`, SMP, `mb_client_install_sig`)
+  of stack, no buffer. Uploads (console `recv`, SMP, `sly_client_install_sig`)
   hold the signature in one buffer the size of the largest signature the
   build's keys make, check it before anything is erased, write it into the
   header sector, and check the copy in flash once more before the header goes
@@ -186,7 +186,7 @@ board. The scheme is MCUboot's, so imgtool and MimiBoot agree on it:
   tag, and the AES key encrypted with a zero counter. Both keys come from
   HKDF-SHA256 with no salt and the info string `MCUBoot_ECIES_v1`.
 - In a MimiBoot image file the envelope sits right after the 256-byte header,
-  in the header sector. The header's `MB_IMG_F_ENCRYPTED` flag says it is
+  in the header sector. The header's `SLY_IMG_F_ENCRYPTED` flag says it is
   there.
 - The hash and the signature cover the plaintext, so a signed and encrypted
   image is checked exactly like a signed one.
@@ -256,7 +256,7 @@ images: only someone who has unlocked the console can send envelopes to time.
 
 ## Measured boot (boot record)
 
-With `BOOT_RECORD`, an image that asks for it (an `MB_BOOT_RECORD_BUFFER` in
+With `BOOT_RECORD`, an image that asks for it (an `SLY_BOOT_RECORD_BUFFER` in
 its RAM, see `include/slyvixen/record.h`; mbtool puts its address in the
 header) gets a record of what held on this boot. MimiBoot writes it after
 every check has passed, right before the jump. It says:
@@ -291,7 +291,7 @@ probe. With `TWO_STAGE` it is split in two:
   store at the end of its region, and starts one. No console, no uploads.
 - **Stage 1**, the whole bootloader you know (console, uploads, A/B, configs),
   in two copies, `s1a` and `s1b`. Each copy is a MimiBoot image linked for its
-  own slot and flagged as a stage 1 (`MB_IMG_F_STAGE1`, inside the signed
+  own slot and flagged as a stage 1 (`SLY_IMG_F_STAGE1`, inside the signed
   bytes).
 
 A new stage 1 goes into the copy that isn't running (`mbtool loader <build
@@ -398,7 +398,7 @@ marks images good or bad. On a product:
 
 `unlock` prints a 32-byte challenge; mbtool signs
 `"MimiBoot console unlock v1\0" || target || challenge` with the key given by
-`--unlock-key` (or `MB_UNLOCK_KEY`) and sends the signature back. The keys
+`--unlock-key` (or `SLY_UNLOCK_KEY`) and sends the signature back. The keys
 come from `UNLOCK_KEYS` (one per line, `mbtool keygen`), or the image keys if
 that is empty; a separate key is better, so the image signing key never has
 to be on the bench. The domain prefix means an unlock signature can never be
@@ -438,7 +438,7 @@ flash mode, the ROM loader, a preferred A/B image), each request is checked by
 the same code whichever way it came, and an image asked for still has to pass
 its signature, hash and rollback floor. A mailbox counts only when it carries
 the id of the image in whose buffer it lies and a good CRC, and it is used once.
-A rollback through `mb_client_set_active` only reaches a confirmed image at or
+A rollback through `sly_client_set_active` only reaches a confirmed image at or
 above the floor.
 
 ## Faults
@@ -476,7 +476,7 @@ two: signatures built so that micro-ecc's combined multiplication passes through
 the point at infinity (tcId 60) or an extreme intermediate value (tcId 210).
 Those are false rejects, never false accepts, and an honest signer hits them
 with probability about 2^-256; the test pins them so any change shows. mbtool's
-own P-256 signer (`tools/mb_p256.py`, RFC 6979 deterministic nonces) gets all
+own P-256 signer (`tools/sly_p256.py`, RFC 6979 deterministic nonces) gets all
 262 right and matches RFC 6979's published test vector.
 
 The LMS verifier is checked against RFC 8554's test cases (each level of the
@@ -486,7 +486,7 @@ pyhsslms, an independent implementation, for the parameter sets the published
 vectors don't cover. Every vector that verifies is then broken in eight ways (a
 flipped bit in the leaf index, the type codes, the randomizer, a chain value
 and the path; a changed message; a wrong length; a read error; a leaf index past
-the tree; another key) and each is refused. mbtool's signer (`tools/mb_lms.py`)
+the tree; another key) and each is refused. mbtool's signer (`tools/sly_lms.py`)
 derives keys as RFC 8554 Appendix A says, matches the RFC's and ACVP's
 key-generation vectors, and its signatures verify in pyhsslms.
 
@@ -501,7 +501,7 @@ The encryption primitives are checked against their published vectors:
 Each vector was also run through pyca/cryptography before it went into the
 tests. Envelopes made by imgtool (AES-128 and AES-256) and by mbtool open on
 the device code, and every flipped envelope byte is refused. mbtool's own
-implementation (`tools/mb_enc.py`, plain Python) is checked against
+implementation (`tools/sly_enc.py`, plain Python) is checked against
 pyca/cryptography and imgtool.
 
 The AVR Lite core does no cryptography at all.
@@ -516,7 +516,7 @@ With `FAULT_HARDENING` (on by default):
   value for "signature verified", another for "unsigned and allowed", another
   for "hash matched". A skipped branch leaves no token; a flipped bit leaves a
   wrong one.
-- Right before the jump, `mb_boot()` looks at the tokens again (required
+- Right before the jump, `sly_boot()` looks at the tokens again (required
   signatures need the "verified" token, every-boot hashing needs the hash
   token) and re-checks the rollback floor, each condition twice. Console RAM
   uploads get the same treatment.

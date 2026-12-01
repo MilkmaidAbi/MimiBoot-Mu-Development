@@ -87,21 +87,21 @@ def main():
     badenv[mbtool.HDR_SIZE + 40] ^= 0x01                   # a flipped bit in the envelope's tag
 
     # LMS-signed (tests/gen_signed.py's fixed "app" key, H5 / W4, leaf 20): the signature is a TLV after the header
-    import mb_lms
-    lt, ot = mb_lms.lms_type_for(5, 4)
+    import sly_lms
+    lt, ot = sly_lms.lms_type_for(5, 4)
     I, seed = hashlib.sha256(b"I app").digest()[:16], hashlib.sha256(b"SEED app").digest()
-    pub, T = mb_lms.public_from_seed(lt, ot, I, seed)
+    pub, T = sly_lms.public_from_seed(lt, ot, I, seed)
     lsec = mbtool.Secret.__new__(mbtool.Secret)
-    lsec.kind, lsec.ecdsa, lsec.lms, lsec.public, lsec.key_id = "lms", False, True, pub, mb_lms.key_id(pub)
+    lsec.kind, lsec.ecdsa, lsec.lms, lsec.public, lsec.key_id = "lms", False, True, pub, sly_lms.key_id(pub)
 
     class _Leaf:
         def sign(self, msg):
-            return mb_lms.sign_leaf(lt, ot, I, seed, T, 20, msg, hashlib.sha256(b"smp C" + msg).digest())
+            return sly_lms.sign_leaf(lt, ot, I, seed, T, 20, msg, hashlib.sha256(b"smp C" + msg).digest())
     lsec.raw = _Leaf()
     lhdr = mbtool.build_header(pay, "smp-app", mbtool.parse_version("4.5.6"), 2, target="sim",
                                arch=mbtool.ARCH_ARM, build_time=0, secret=lsec)
     lmsimg = mbtool.header_sector(lhdr, lsec.pending_tlv) + pay
-    assert mb_lms.verify(pub, lhdr[:mbtool.SIGNED_BYTES], mbtool.lms_sig_of(lmsimg))
+    assert sly_lms.verify(pub, lhdr[:mbtool.SIGNED_BYTES], mbtool.lms_sig_of(lmsimg))
     badsig = bytearray(lmsimg)
     badsig[mbtool.HDR_SIZE + 4 + 300] ^= 0x01               # a flipped bit in one chain value
 

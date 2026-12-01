@@ -146,7 +146,7 @@ def build_mcu(cfg: Config, out: Path, log=print) -> dict:
         ld = out / "link.ld"
         ld.write_text(gen.mcu_linker(cfg, flash_len or lay.boot.size, ram, loader_ram, 0 if tag == "measure" else stack))
         elf = out / "mimiboot.elf"
-        _run([gcc, *recipe["cflags"], f'-DMB_CONFIG_HEADER="{hdr.as_posix()}"', "-I.", "-Iinclude", *recipe["sources"],
+        _run([gcc, *recipe["cflags"], f'-DSLY_CONFIG_HEADER="{hdr.as_posix()}"', "-I.", "-Iinclude", *recipe["sources"],
               *recipe["ldflags"], f"-T{ld.as_posix()}", f"-Wl,-Map={(out / 'mimiboot.map').as_posix()}", "-o", elf])
         return elf
 
@@ -243,19 +243,19 @@ def _build_two_stage(cfg: Config, out: Path, gcc: str, recipe: dict, ram: int, s
         ld.write_text(gen.mcu_linker(cfg, length, ram, loader_ram, 0 if measure else stack, origin))
         srcs = (list(STAGE0) + ["arch/arm/cortex-m/platform.c"] + vendor_src) if stage0 else recipe["sources"]
         elf = out / f"{name}.elf"
-        _run([gcc, *recipe["cflags"], *defines, f'-DMB_CONFIG_HEADER="{hdr.as_posix()}"', "-I.", "-Iinclude", *srcs,
+        _run([gcc, *recipe["cflags"], *defines, f'-DSLY_CONFIG_HEADER="{hdr.as_posix()}"', "-I.", "-Iinclude", *srcs,
               *recipe["ldflags"], f"-T{ld.as_posix()}", f"-Wl,-Map={(out / (name + '.map')).as_posix()}", "-o", elf])
         return elf
 
     def s1_defines(i):
-        return ["-DMB_CM_STAGE1", f"-DMB_STAGE1_SLOT={i}"]
+        return ["-DSLY_CM_STAGE1", f"-DSLY_STAGE1_SLOT={i}"]
 
     # measure both stages against all of flash and RAM (this layout only has to place
     # the slots: one smallest sector per copy, so small parts get measured too)
     lay0 = gen.mcu_layout(cfg, s1_bytes=min(s for _, s in parse_sectors(t.get("sectors"))))
     first = next(i for i, s in enumerate(lay0.slots) if s.role == ROLE_STAGE1)
     s1 = _sizes(gcc, link(lay0, ram, flash, "stage1-measure", s1_defines(first), measure=True))
-    s0 = _sizes(gcc, link(lay0, ram, flash, "stage0-measure", ["-DMB_CM_STAGE0"], stage0=True, measure=True))
+    s0 = _sizes(gcc, link(lay0, ram, flash, "stage0-measure", ["-DSLY_CM_STAGE0"], stage0=True, measure=True))
     # one RAM size for both: their .noinit (the fault notes) then sits at the same address
     need_ram = max(s0["ram"], s1["ram"]) + stack
     if need_ram > ram:
@@ -280,7 +280,7 @@ def _build_two_stage(cfg: Config, out: Path, gcc: str, recipe: dict, ram: int, s
         raise BuildError(f"stage 1 is {s1['flash']} bytes, a stage-1 copy has room for {room1}: set STAGE1_SIZE bigger")
 
     objcopy = _tool(gcc, "objcopy")
-    elf0 = link(lay, loader_ram, room0, "stage0", ["-DMB_CM_STAGE0"], stage0=True)
+    elf0 = link(lay, loader_ram, room0, "stage0", ["-DSLY_CM_STAGE0"], stage0=True)
     _run([objcopy, "-O", "binary", elf0, out / "stage0.bin"])
     sz0 = _sizes(gcc, elf0)
     version = parse_version_text(str(cfg.effective("STAGE1_VERSION")))

@@ -5,7 +5,7 @@ Needs: arm-none-eabi-gcc (Windows or Linux), qemu-system-arm (here, or in WSL),
 imgtool + cryptography for the MCUboot case (IMGTOOL=path/to/imgtool).
 
 QEMU has no STM32 flash controller, so every flash write fails (the port reads
-back and reports MB_E_IO). That is fine for what this tests: golden images need
+back and reports SLY_E_IO). That is fine for what this tests: golden images need
 no log write to boot. Trial boots (which must record the attempt first) are
 covered by the host tests, not here.
 """
@@ -89,8 +89,8 @@ SECTIONS {{ .isr_vector : {{ KEEP(*(.isr_vector)) }} > FLASH
   end = .; _end = end; }}
 """)
     elf = work / "client.elf"
-    run([GCC, "-mcpu=cortex-m4", "-mthumb", "-Os", "-ffunction-sections", "-fdata-sections", "-DMB_CM_CLIENT",
-         f'-DMB_CONFIG_HEADER="{cfg_header.as_posix()}"', f"-DUART=0x{uart:08x}u", f"-I{ROOT}", f"-I{ROOT / 'include'}",
+    run([GCC, "-mcpu=cortex-m4", "-mthumb", "-Os", "-ffunction-sections", "-fdata-sections", "-DSLY_CM_CLIENT",
+         f'-DSLY_CONFIG_HEADER="{cfg_header.as_posix()}"', f"-DUART=0x{uart:08x}u", f"-I{ROOT}", f"-I{ROOT / 'include'}",
          ROOT / "tests/qemu/client_app.c", *[ROOT / s for s in client_sources(cfg)], "-nostartfiles", "--specs=nano.specs",
          "--specs=nosys.specs", "-Wl,--gc-sections", f"-T{ld}", "-o", elf])
     return elf

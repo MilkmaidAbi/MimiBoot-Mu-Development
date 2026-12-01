@@ -11,7 +11,7 @@
  * runs on both). Restored to its reset state before an image starts.
  *
  * UART: the nRF51 and the nRF52832/833/840 have the classic UART (6-byte RX
- * FIFO, polled). Parts without it (nRF52805/810/811/820, MB_NRF_UARTE) use
+ * FIFO, polled). Parts without it (nRF52805/810/811/820, SLY_NRF_UARTE) use
  * UARTE with one-byte EasyDMA transfers, the way Zephyr's poll_in does.
  *
  * Watchdog: can't be stopped, and keeps running through a soft reset. A
@@ -21,12 +21,12 @@
  * Nordic's errata header): debug is closed at reset and firmware opens it
  * by copying UICR.APPROTECT into APPROTECT.DISABLE, as Nordic's SystemInit
  * (nrf52_handle_approtect) does; a board sitting in the menu stays
- * debuggable. With MB_FEAT_DEBUG_LOCK it is never opened and FORCEPROTECT
+ * debuggable. With CONFIG_DEBUG_LOCK it is never opened and FORCEPROTECT
  * keeps it shut until the next reset, whatever UICR says or the app tries.
  * Older silicon has no such registers (they're left alone): there UICR
  * alone decides. The bootloader never writes UICR.
  *
- * Flash lock (MB_FEAT_BOOT_LOCK), before an image starts, until reset:
+ * Flash lock (CONFIG_BOOT_LOCK), before an image starts, until reset:
  *   nRF51                     MPU.PROTENSET0/1, 4 KB blocks (PROTBLOCKSIZE = 0)
  *   nRF52805/810/811/832      BPROT.CONFIG0..3, 4 KB blocks
  *   nRF52820/833/840          ACL: one region, write and erase blocked
@@ -124,15 +124,15 @@
 uint32_t mcu_reset_flags_take(void) {
     uint32_t r = REG32(POWER_RESETREAS);
     REG32(POWER_RESETREAS) = r;                             // write-1-to-clear: the next reset starts clean
-    if (r & (1u << 1)) return MB_RESET_WATCHDOG;            // DOG
-    if (r & ((1u << 2) | (1u << 3))) return MB_RESET_SOFT;  // SREQ, LOCKUP
-    return MB_RESET_POWER;                                  // power-on, pin, wake-up
+    if (r & (1u << 1)) return SLY_RESET_WATCHDOG;            // DOG
+    if (r & ((1u << 2) | (1u << 3))) return SLY_RESET_SOFT;  // SREQ, LOCKUP
+    return SLY_RESET_POWER;                                  // power-on, pin, wake-up
 }
 
 /* ---- clock + time ------------------------------------------------------------- */
 static uint32_t last_us, rem_us, now;
 
-#if MB_NRF_SERIES == 52
+#if SLY_NRF_SERIES == 52
 /* Silicon with the firmware-controlled APPROTECT branch: Nordic's
  * nrf52_configuration_249(), per part (FICR word 0x130) from this revision
  * (word 0x134) on. Unknown parts: no (leave the registers alone). */
@@ -152,11 +152,11 @@ static bool approtect_in_firmware(void) {
 #endif
 
 void mcu_init(void) {
-#if MB_NRF_SERIES == 52
+#if SLY_NRF_SERIES == 52
     if (approtect_in_firmware()) {
-#if MB_FEAT_DEBUG_LOCK
+#if CONFIG_DEBUG_LOCK
         REG32(APPROTECT_FORCE) = 0;                         // shut until reset; DISABLE writes are ignored after this
-#elif MB_NRF_APPROTECT
+#elif SLY_NRF_APPROTECT
         REG32(APPROTECT_DISABLE) = REG32(UICR_APPROTECT);   // open only if UICR says so (0x5A)
 #endif
     }
@@ -199,53 +199,53 @@ __attribute__((unused)) static void pin_write(int port, int pin, bool high) {
 }
 
 void mcu_led(bool on) {
-#ifdef MB_LED_PORT
-    pin_write(MB_LED_PORT, MB_LED_PIN, on == (MB_LED_ACTIVE_HIGH != 0));
-    pin_cnf(MB_LED_PORT, MB_LED_PIN, CNF_OUTPUT);
+#ifdef SLY_LED_PORT
+    pin_write(SLY_LED_PORT, SLY_LED_PIN, on == (SLY_LED_ACTIVE_HIGH != 0));
+    pin_cnf(SLY_LED_PORT, SLY_LED_PIN, CNF_OUTPUT);
 #else
     (void)on;
 #endif
 }
 
 bool mcu_button(void) {
-#ifdef MB_BUTTON_PORT
-    pin_cnf(MB_BUTTON_PORT, MB_BUTTON_PIN, MB_BUTTON_ACTIVE_HIGH ? CNF_IN_PULLDOWN : CNF_IN_PULLUP);
+#ifdef SLY_BUTTON_PORT
+    pin_cnf(SLY_BUTTON_PORT, SLY_BUTTON_PIN, SLY_BUTTON_ACTIVE_HIGH ? CNF_IN_PULLDOWN : CNF_IN_PULLUP);
     for (volatile int i = 0; i < 2000; i++) {}
-    bool level = (REG32(GPIO(MB_BUTTON_PORT) + G_IN) >> MB_BUTTON_PIN) & 1u;
-    return level == (MB_BUTTON_ACTIVE_HIGH != 0);
+    bool level = (REG32(GPIO(SLY_BUTTON_PORT) + G_IN) >> SLY_BUTTON_PIN) & 1u;
+    return level == (SLY_BUTTON_ACTIVE_HIGH != 0);
 #else
     return false;
 #endif
 }
 
 void mcu_pins_release(void) {
-#ifdef MB_LED_PORT
-    pin_cnf(MB_LED_PORT, MB_LED_PIN, CNF_RESET);
-    pin_write(MB_LED_PORT, MB_LED_PIN, false);
+#ifdef SLY_LED_PORT
+    pin_cnf(SLY_LED_PORT, SLY_LED_PIN, CNF_RESET);
+    pin_write(SLY_LED_PORT, SLY_LED_PIN, false);
 #endif
-#ifdef MB_BUTTON_PORT
-    pin_cnf(MB_BUTTON_PORT, MB_BUTTON_PIN, CNF_RESET);
+#ifdef SLY_BUTTON_PORT
+    pin_cnf(SLY_BUTTON_PORT, SLY_BUTTON_PIN, CNF_RESET);
 #endif
 }
 
 /* ---- UART -------------------------------------------------------------------------- */
-#if MB_NRF_UARTE
+#if SLY_NRF_UARTE
 static volatile uint8_t rx_byte, tx_byte;               // EasyDMA buffers: must be in RAM
 #endif
 
 void mcu_uart_init(void) {
-    pin_write(MB_UART_TX_PORT, MB_UART_TX_PIN, true);       // idle high before the UART takes the pin
-    pin_cnf(MB_UART_TX_PORT, MB_UART_TX_PIN, CNF_OUTPUT);
-    pin_cnf(MB_UART_RX_PORT, MB_UART_RX_PIN, CNF_IN_PULLUP);
-    REG32(U_PSELTXD) = PSEL(MB_UART_TX_PORT, MB_UART_TX_PIN);
-    REG32(U_PSELRXD) = PSEL(MB_UART_RX_PORT, MB_UART_RX_PIN);
+    pin_write(SLY_UART_TX_PORT, SLY_UART_TX_PIN, true);       // idle high before the UART takes the pin
+    pin_cnf(SLY_UART_TX_PORT, SLY_UART_TX_PIN, CNF_OUTPUT);
+    pin_cnf(SLY_UART_RX_PORT, SLY_UART_RX_PIN, CNF_IN_PULLUP);
+    REG32(U_PSELTXD) = PSEL(SLY_UART_TX_PORT, SLY_UART_TX_PIN);
+    REG32(U_PSELRXD) = PSEL(SLY_UART_RX_PORT, SLY_UART_RX_PIN);
     REG32(U_PSELRTS) = PSEL_NONE;
     REG32(U_PSELCTS) = PSEL_NONE;
-    REG32(U_BAUDRATE) = MB_NRF_BAUD;
+    REG32(U_BAUDRATE) = SLY_NRF_BAUD;
     REG32(U_CONFIG) = 0;                                    // 8N1, no flow control
     REG32(U_ERRORSRC) = REG32(U_ERRORSRC);
     REG32(U_ERROR) = 0;
-#if MB_NRF_UARTE
+#if SLY_NRF_UARTE
     REG32(U_ENABLE) = 8;
     REG32(U_ENDRX) = 0;
     REG32(U_RXD_PTR) = (uint32_t)(uintptr_t)&rx_byte;
@@ -261,7 +261,7 @@ void mcu_uart_init(void) {
 }
 
 void mcu_uart_deinit(void) {
-#if MB_NRF_UARTE
+#if SLY_NRF_UARTE
     REG32(U_RXTO) = 0;
     REG32(U_TXSTOPPED) = 0;
     REG32(U_STOPRX) = 1;
@@ -279,9 +279,9 @@ void mcu_uart_deinit(void) {
     REG32(U_RXDRDY) = 0; REG32(U_TXDRDY) = 0; REG32(U_ERROR) = 0;
     REG32(U_ENDRX) = 0; REG32(U_ENDTX) = 0; REG32(U_RXTO) = 0; REG32(U_TXSTOPPED) = 0;
     REG32(U_ERRORSRC) = REG32(U_ERRORSRC);
-    pin_cnf(MB_UART_TX_PORT, MB_UART_TX_PIN, CNF_RESET);
-    pin_cnf(MB_UART_RX_PORT, MB_UART_RX_PIN, CNF_RESET);
-    pin_write(MB_UART_TX_PORT, MB_UART_TX_PIN, false);
+    pin_cnf(SLY_UART_TX_PORT, SLY_UART_TX_PIN, CNF_RESET);
+    pin_cnf(SLY_UART_RX_PORT, SLY_UART_RX_PIN, CNF_RESET);
+    pin_write(SLY_UART_TX_PORT, SLY_UART_TX_PIN, false);
 }
 
 int mcu_uart_getc(void) {
@@ -289,7 +289,7 @@ int mcu_uart_getc(void) {
         REG32(U_ERROR) = 0;
         REG32(U_ERRORSRC) = REG32(U_ERRORSRC);
     }
-#if MB_NRF_UARTE
+#if SLY_NRF_UARTE
     if (!REG32(U_ENDRX)) return -1;
     int c = rx_byte;
     REG32(U_ENDRX) = 0;
@@ -303,7 +303,7 @@ int mcu_uart_getc(void) {
 }
 
 void mcu_uart_putc(char c) {
-#if MB_NRF_UARTE
+#if SLY_NRF_UARTE
     tx_byte = (uint8_t)c;
     REG32(U_ENDTX) = 0;
     REG32(U_TXD_PTR) = (uint32_t)(uintptr_t)&tx_byte;
@@ -346,14 +346,14 @@ void mcu_wdt_disarm(void) { mcu_wdt_feed(); }             // can't stop it: give
 
 int mcu_random(void* buf, size_t len) {
     uint8_t* b = buf;
-    int rc = MB_OK;
+    int rc = SLY_OK;
     REG32(RNG_CONFIG) = 1;                                  // DERCEN: bias correction (slower, uniform)
     REG32(RNG_VALRDY) = 0;
     REG32(RNG_START) = 1;
-    for (size_t i = 0; i < len && rc == MB_OK; i++) {
+    for (size_t i = 0; i < len && rc == SLY_OK; i++) {
         uint32_t n = 0;
         while (!REG32(RNG_VALRDY))
-            if (++n > SPIN) { rc = MB_E_TIMEOUT; break; }
+            if (++n > SPIN) { rc = SLY_E_TIMEOUT; break; }
         b[i] = (uint8_t)REG32(RNG_VALUE);
         REG32(RNG_VALRDY) = 0;
     }
@@ -362,11 +362,11 @@ int mcu_random(void* buf, size_t len) {
     return rc;
 }
 
-/* ---- flash lock until reset (MB_FEAT_BOOT_LOCK) ------------------------------------- */
-#if MB_FEAT_BOOT_LOCK
+/* ---- flash lock until reset (CONFIG_BOOT_LOCK) ------------------------------------- */
+#if CONFIG_BOOT_LOCK
 int mcu_flash_lock(uint32_t off, uint32_t len) {
-    if (!len || off % PROT_BLOCK || len % PROT_BLOCK || off >= MB_FLASH_SIZE || len > MB_FLASH_SIZE - off) return MB_E_BADARG;
-#if MB_NRF_LOCK_ACL
+    if (!len || off % PROT_BLOCK || len % PROT_BLOCK || off >= SLY_FLASH_SIZE || len > SLY_FLASH_SIZE - off) return SLY_E_BADARG;
+#if SLY_NRF_LOCK_ACL
     // The first free region (all zero) takes it; ADDR/SIZE/PERM are write-once until reset.
     for (uint32_t n = 0; n < ACL_REGIONS; n++) {
         if (REG32(ACL_PERM(n)) || REG32(ACL_SIZE(n))) continue;
@@ -374,27 +374,27 @@ int mcu_flash_lock(uint32_t off, uint32_t len) {
         REG32(ACL_SIZE(n)) = len;
         REG32(ACL_PERM(n)) = ACL_PERM_NO_WRITE;
         __asm volatile("dsb" ::: "memory");
-        return REG32(ACL_ADDR(n)) == off && REG32(ACL_SIZE(n)) == len && REG32(ACL_PERM(n)) == ACL_PERM_NO_WRITE ? MB_OK : MB_E_IO;
+        return REG32(ACL_ADDR(n)) == off && REG32(ACL_SIZE(n)) == len && REG32(ACL_PERM(n)) == ACL_PERM_NO_WRITE ? SLY_OK : SLY_E_IO;
     }
-    return MB_E_NOSPACE;
+    return SLY_E_NOSPACE;
 #else
     // BPROT (and the nRF51 MPU, laid out the same): one bit per 4 KB block,
     // write-1-to-set, cleared only by a reset
     uint32_t mask[4] = { 0, 0, 0, 0 };
     for (uint32_t b = off / PROT_BLOCK; b < (off + len) / PROT_BLOCK; b++) mask[b / 32] |= 1u << (b % 32);
-#if MB_NRF_LOCK_MPU
+#if SLY_NRF_LOCK_MPU
     REG32(MPU_PROTBLOCKSIZE) = 0;                           // 4 KB blocks
 #endif
     REG32(PROT_DISABLEINDEBUG) = 0;                         // and while a debugger is attached
     if (mask[0]) REG32(PROT_CONFIG0) = mask[0];
     if (mask[1]) REG32(PROT_CONFIG1) = mask[1];
-#if MB_NRF_LOCK_BPROT
+#if SLY_NRF_LOCK_BPROT
     if (mask[2]) REG32(BPROT_CONFIG2) = mask[2];            // only the nRF52832 has 512 KB to cover
     if (mask[3]) REG32(BPROT_CONFIG3) = mask[3];
 #endif
     __asm volatile("dsb" ::: "memory");
-    if ((REG32(PROT_CONFIG0) & mask[0]) != mask[0] || (REG32(PROT_CONFIG1) & mask[1]) != mask[1]) return MB_E_IO;
-    return MB_OK;
+    if ((REG32(PROT_CONFIG0) & mask[0]) != mask[0] || (REG32(PROT_CONFIG1) & mask[1]) != mask[1]) return SLY_E_IO;
+    return SLY_OK;
 #endif
 }
 #endif

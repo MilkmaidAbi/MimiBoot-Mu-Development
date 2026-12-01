@@ -86,7 +86,7 @@ help = "More images to boot from menu/config entries: a test build, a second OS,
 
 [[option]]
 id = "AB_TRIAL"
-macro = "MB_FEAT_AB_TRIAL"
+macro = "CONFIG_AB_TRIAL"
 kind = "bool"
 default = true
 default_for = { mcu = false }
@@ -94,13 +94,13 @@ cores = ["komorebi"]
 depends = ["LAYOUT!=single"]
 menu = "slots"
 title = "Updates must confirm (trial boots + automatic rollback)"
-help = """A new A/B image gets a few boots to call mb_client_confirm(); if it doesn't, the bootloader goes back to the previous good image.
+help = """A new A/B image gets a few boots to call sly_client_confirm(); if it doesn't, the bootloader goes back to the previous good image.
 Off: new images are trusted once their checks pass (right for stock Zephyr, FreeRTOS, Arduino firmware that knows nothing about MimiBoot).
 Off by default on bare-metal MCUs. The console's 'confirm' command confirms by hand."""
 
 [[option]]
 id = "TRIES"
-macro = "MB_DEFAULT_TRIES"
+macro = "CONFIG_TRIES"
 kind = "int"
 default = 3
 range = [1, 20]
@@ -112,7 +112,7 @@ help = "How many times an unconfirmed update is started before it is marked bad.
 
 [[option]]
 id = "TRIAL_WATCHDOG"
-macro = "MB_FEAT_TRIAL_WATCHDOG"
+macro = "CONFIG_TRIAL_WATCHDOG"
 kind = "bool"
 default = true
 default_for = { mcu = false }
@@ -125,7 +125,7 @@ STM32 and nRF: the watchdog can't be stopped once started, so the app must keep 
 
 [[option]]
 id = "TRIAL_MS"
-macro = "MB_DEFAULT_TRIAL_MS"
+macro = "CONFIG_TRIAL_MS"
 kind = "int"
 default = 15000
 range = [1000, 30000]
@@ -137,7 +137,7 @@ help = "Images can override it in their header (mbtool pack --trial-ms)."
 
 [[option]]
 id = "CRASH_GUARD"
-macro = "MB_FEAT_CRASH_GUARD"
+macro = "CONFIG_CRASH_GUARD"
 kind = "bool"
 default = true
 cores = ["komorebi"]
@@ -148,7 +148,7 @@ help = "After several watchdog resets in a row of a confirmed image, boot the ot
 
 [[option]]
 id = "ANTI_ROLLBACK"
-macro = "MB_FEAT_ANTI_ROLLBACK"
+macro = "CONFIG_ANTI_ROLLBACK"
 kind = "bool"
 default = true
 cores = ["komorebi"]
@@ -159,7 +159,7 @@ help = "Once an image with security version N is confirmed, A/B images below N a
 # ---- image formats ---------------------------------------------------------
 [[option]]
 id = "IMG_NATIVE"
-macro = "MB_FEAT_IMG_NATIVE"
+macro = "CONFIG_IMG_NATIVE"
 kind = "bool"
 default = true
 cores = ["komorebi"]
@@ -169,7 +169,7 @@ help = "The MIMG header: name, version, SHA-256, optional Ed25519 signature, ant
 
 [[option]]
 id = "IMG_MCUBOOT"
-macro = "MB_FEAT_IMG_MCUBOOT"
+macro = "CONFIG_IMG_MCUBOOT"
 kind = "bool"
 default = false
 cores = ["komorebi"]
@@ -183,7 +183,7 @@ A Zephyr app confirms itself MCUboot's way (boot_write_img_confirmed(), the imag
 
 [[option]]
 id = "IMG_RAW"
-macro = "MB_FEAT_IMG_RAW"
+macro = "CONFIG_IMG_RAW"
 kind = "bool"
 default = false
 cores = ["komorebi"]
@@ -196,7 +196,7 @@ Prefer wrapping it (mbtool pack, link at slot + 0x1000) when you can."""
 
 [[option]]
 id = "RAM_IMAGES"
-macro = "MB_FEAT_RAM_IMAGES"
+macro = "CONFIG_RAM_IMAGES"
 kind = "bool"
 default = true
 cores = ["komorebi"]
@@ -207,7 +207,7 @@ help = "Images that are copied to RAM, checked there and started there, and the 
 # ---- checks and security ------------------------------------------------------------------
 [[option]]
 id = "BOOT_VERIFY"
-macro = "MB_BOOT_VERIFY"
+macro = "CONFIG_BOOT_VERIFY"
 kind = "choice"
 choices = ["every-boot", "once", "never"]
 default = "every-boot"
@@ -221,7 +221,7 @@ never: header checks only. Images uploaded through MimiBoot (mbtool, the client 
 
 [[option]]
 id = "SIGNATURES"
-macro = "MB_FEAT_SIGNATURES"
+macro = "CONFIG_SIGNATURES"
 kind = "bool"
 default = true
 cores = ["komorebi"]
@@ -231,7 +231,7 @@ help = "Verify image signatures against the public keys compiled in (KEYS). Abou
 
 [[option]]
 id = "ECDSA"
-macro = "MB_FEAT_ECDSA"
+macro = "CONFIG_ECDSA"
 kind = "bool"
 default = false
 cores = ["komorebi"]
@@ -244,7 +244,7 @@ Put the P-256 public keys (128 hex digits) in the KEYS file next to any Ed25519 
 
 [[option]]
 id = "LMS"
-macro = "MB_FEAT_LMS"
+macro = "CONFIG_LMS"
 kind = "bool"
 default = false
 cores = ["komorebi"]
@@ -255,7 +255,7 @@ LMS keys are stateful: each signature uses up one of the key's one-time keys. mb
 
 [[option]]
 id = "REQUIRE_SIGNATURE"
-macro = "MB_REQUIRE_SIGNATURE"
+macro = "CONFIG_REQUIRE_SIGNATURE"
 kind = "bool"
 default = false
 cores = ["komorebi"]
@@ -289,7 +289,7 @@ help = """Ed25519 public keys (one per line) whose statements make the board sto
 
 [[option]]
 id = "ENCRYPTED_IMAGES"
-macro = "MB_FEAT_ENC"
+macro = "CONFIG_ENCRYPTED_IMAGES"
 kind = "bool"
 default = false
 cores = ["komorebi"]
@@ -302,14 +302,14 @@ The decryption key is compiled in (ENC_KEY): every board built from the binary s
 
 [[option]]
 id = "BOOT_RECORD"
-macro = "MB_FEAT_BOOT_RECORD"
+macro = "CONFIG_BOOT_RECORD"
 kind = "bool"
 default = false
 cores = ["komorebi"]
 builds = ["mcu"]
 menu = "security"
 title = "Boot record for the app (measured boot)"
-help = """Right before starting an image that asks for it (an MB_BOOT_RECORD_BUFFER in its RAM, see mimiboot/mb_record.h), MimiBoot writes what held on this boot: signature verified and with which key, payload hashed, trial or not, the rollback floor, the payload hash, the SHA-256 of the bootloader's own image and a measurement binding the two with the image header. A server that knows both builds can recompute the measurement. It is a report the image can pass on, not attestation: nothing in it is signed by the device. Costs about 0.4 KB, and hashing the bootloader takes a few milliseconds on each boot of an image that asks."""
+help = """Right before starting an image that asks for it (an SLY_BOOT_RECORD_BUFFER in its RAM, see mimiboot/sly_record.h), MimiBoot writes what held on this boot: signature verified and with which key, payload hashed, trial or not, the rollback floor, the payload hash, the SHA-256 of the bootloader's own image and a measurement binding the two with the image header. A server that knows both builds can recompute the measurement. It is a report the image can pass on, not attestation: nothing in it is signed by the device. Costs about 0.4 KB, and hashing the bootloader takes a few milliseconds on each boot of an image that asks."""
 
 [[option]]
 id = "ENC_KEY"
@@ -325,7 +325,7 @@ help = """The board's X25519 private key, 64 hex digits ('mbtool keygen --type x
 
 [[option]]
 id = "CFG_SIGNED"
-macro = "MB_FEAT_CFG_SIGNED"
+macro = "CONFIG_CFG_SIGNED"
 kind = "bool"
 default = false
 cores = ["komorebi"]
@@ -337,7 +337,7 @@ On chips with the protected floor store (nRF, PROTECTED_FLOOR) an older signed c
 
 [[option]]
 id = "FAULT_HARDENING"
-macro = "MB_FEAT_FAULT_HARDENING"
+macro = "CONFIG_FAULT_HARDENING"
 kind = "bool"
 default = true
 cores = ["komorebi"]
@@ -348,7 +348,7 @@ It doesn't make the chip glitch-proof (that takes hardware countermeasures), and
 
 [[option]]
 id = "CONSOLE_AUTH"
-macro = "MB_FEAT_CONSOLE_AUTH"
+macro = "CONFIG_CONSOLE_AUTH"
 kind = "bool"
 default = false
 cores = ["komorebi"]
@@ -373,7 +373,7 @@ help = "Public keys (one per line, 64 hex digits; mbtool keygen) allowed to unlo
 
 [[option]]
 id = "BOOT_LOCK"
-macro = "MB_FEAT_BOOT_LOCK"
+macro = "CONFIG_BOOT_LOCK"
 kind = "bool"
 default = false
 cores = ["komorebi"]
@@ -387,7 +387,7 @@ Other chips lock their bootloader with persistent fuses or option bytes instead:
 
 [[option]]
 id = "LOCK_GOLDEN"
-macro = "MB_FEAT_LOCK_GOLDEN"
+macro = "CONFIG_LOCK_GOLDEN"
 kind = "bool"
 default = true
 cores = ["komorebi"]
@@ -400,7 +400,7 @@ help = """With the bootloader's flash lock on, also write-protect the golden slo
 
 [[option]]
 id = "PROTECTED_FLOOR"
-macro = "MB_FEAT_PROTECTED_FLOOR"
+macro = "CONFIG_PROTECTED_FLOOR"
 kind = "bool"
 default = false
 cores = ["komorebi"]
@@ -414,7 +414,7 @@ Costs one 4 KB page of the bootloader region (room for 256 raises)."""
 
 [[option]]
 id = "DEBUG_LOCK"
-macro = "MB_FEAT_DEBUG_LOCK"
+macro = "CONFIG_DEBUG_LOCK"
 kind = "bool"
 default = false
 cores = ["komorebi"]
@@ -428,7 +428,7 @@ Recovering a locked chip takes a full erase (nrfjprog --recover), which also rem
 # ---- console -----------------------------------------------------------------------
 [[option]]
 id = "CONSOLE"
-macro = "MB_FEAT_CONSOLE"
+macro = "CONFIG_CONSOLE"
 kind = "bool"
 default = true
 cores = ["komorebi"]
@@ -438,7 +438,7 @@ help = "USB (RP) or UART (STM32, nRF, SAMD) text console with the boot menu. Wit
 
 [[option]]
 id = "SHELL"
-macro = "MB_FEAT_SHELL"
+macro = "CONFIG_SHELL"
 kind = "bool"
 default = true
 cores = ["komorebi"]
@@ -449,7 +449,7 @@ help = "The console's command line ('c' in the menu). Off: the menu alone (pick 
 
 [[option]]
 id = "SHELL_DIAG"
-macro = "MB_FEAT_SHELL_DIAG"
+macro = "CONFIG_SHELL_DIAG"
 kind = "bool"
 default = true
 cores = ["komorebi"]
@@ -460,7 +460,7 @@ help = "Handy on the bench. Turn off for products: 'md' reads any flash or RAM t
 
 [[option]]
 id = "RECV"
-macro = "MB_FEAT_RECV"
+macro = "CONFIG_RECV"
 kind = "bool"
 default = true
 cores = ["komorebi"]
@@ -471,7 +471,7 @@ help = "Receive images in CRC-checked frames and write them to a slot."
 
 [[option]]
 id = "CONSOLE_USB"
-macro = "MB_CONSOLE_USB"
+macro = "CONFIG_CONSOLE_USB"
 kind = "bool"
 default = false
 cores = ["komorebi"]
@@ -484,7 +484,7 @@ help = """The menu, command line, uploads and SMP over the chip's own USB port, 
 
 [[option]]
 id = "USB_VID"
-macro = "MB_USB_VID"
+macro = "CONFIG_USB_VID"
 kind = "int"
 default = 4617
 range = [1, 65535]
@@ -498,7 +498,7 @@ help = "With USB_PID the identity the host sees. The default 0x1209:0x0001 is pi
 
 [[option]]
 id = "USB_PID"
-macro = "MB_USB_PID"
+macro = "CONFIG_USB_PID"
 kind = "int"
 default = 1
 range = [1, 65535]
@@ -512,7 +512,7 @@ help = "See USB_VID."
 
 [[option]]
 id = "SMP"
-macro = "MB_FEAT_SMP"
+macro = "CONFIG_SMP"
 kind = "bool"
 default = false
 cores = ["komorebi"]
@@ -524,7 +524,7 @@ help = """Speak the Simple Management Protocol on the console's UART, the subset
 
 [[option]]
 id = "SMP_BUF"
-macro = "MB_SMP_BUF"
+macro = "CONFIG_SMP_BUF"
 kind = "int"
 default = 1024
 range = [256, 4096]
@@ -536,7 +536,7 @@ help = "The largest SMP message the board takes (told to clients as buf_size). B
 
 [[option]]
 id = "CFG_FILE"
-macro = "MB_FEAT_CFG_FILE"
+macro = "CONFIG_CFG_FILE"
 kind = "bool"
 default = true
 default_for = { mcu = false }
@@ -548,7 +548,7 @@ Off by default on bare-metal MCUs: on STM32F2/F4/F7 it costs two extra erase sec
 
 [[option]]
 id = "GRUB"
-macro = "MB_FEAT_GRUB"
+macro = "CONFIG_GRUB"
 kind = "bool"
 default = true
 cores = ["komorebi"]
@@ -558,7 +558,7 @@ title = "GRUB-style menuentry syntax"
 
 [[option]]
 id = "MENU_SECS"
-macro = "MB_MENU_SECS"
+macro = "CONFIG_MENU_SECS"
 kind = "int"
 default = 10
 range = [1, 600]
@@ -570,7 +570,7 @@ help = "How long the menu waits before booting the default entry, unless the con
 
 [[option]]
 id = "BREAK_IN_MS"
-macro = "MB_BREAK_IN_MS"
+macro = "CONFIG_BREAK_IN_MS"
 kind = "int"
 default = 300
 range = [0, 5000]
@@ -584,7 +584,7 @@ help = "Any key on the console UART within this window opens the menu (like U-Bo
 # ---- handoff and OS hooks ---------------------------------------------------------------------
 [[option]]
 id = "HANDOFF"
-macro = "MB_FEAT_HANDOFF"
+macro = "CONFIG_HANDOFF"
 kind = "bool"
 default = true
 cores = ["komorebi"]
@@ -594,17 +594,17 @@ help = "A checksummed block the image finds at the address its header names: whi
 
 [[option]]
 id = "CONTROL"
-macro = "MB_FEAT_CONTROL"
+macro = "CONFIG_CONTROL"
 kind = "bool"
 default = true
 cores = ["komorebi"]
 menu = "os"
 title = "OS control service (reboot into menu / entry / slot / flash mode)"
-help = "Lets a running OS queue a versioned request (mb_client_request) that the bootloader consumes on the next boot."
+help = "Lets a running OS queue a versioned request (sly_client_request) that the bootloader consumes on the next boot."
 
 [[option]]
 id = "OS_HOOKS"
-macro = "MB_FEAT_OS_HOOKS"
+macro = "CONFIG_OS_HOOKS"
 kind = "bool"
 default = true
 cores = ["komorebi"]
@@ -617,7 +617,7 @@ RAM survives a reset but not a power cut: a lost note means a normal boot, and r
 
 [[option]]
 id = "SCRUB_RAM"
-macro = "MB_FEAT_SCRUB_RAM"
+macro = "CONFIG_SCRUB_RAM"
 kind = "bool"
 default = false
 cores = ["komorebi"]
@@ -629,7 +629,7 @@ help = "On the way out the bootloader zeroes its own RAM region (its data, boot 
 # ---- board hardware ----------------------------------------------------------------------------------
 [[option]]
 id = "BAUD"
-macro = "MB_UART_BAUD"
+macro = "CONFIG_BAUD"
 kind = "int"
 default = 115200
 range = [9600, 1000000]
@@ -640,7 +640,7 @@ title = "Console / upload baud rate"
 
 [[option]]
 id = "BOARD_LED"
-macro = "MB_FEAT_LED"
+macro = "CONFIG_BOARD_LED"
 kind = "bool"
 default = true
 cores = ["komorebi"]
@@ -651,7 +651,7 @@ help = "Off: the bootloader never touches the LED pin."
 
 [[option]]
 id = "BOARD_BUTTON"
-macro = "MB_FEAT_BUTTON"
+macro = "CONFIG_BOARD_BUTTON"
 kind = "bool"
 default = true
 cores = ["komorebi"]
@@ -677,7 +677,7 @@ With TWO_STAGE this is stage 0's region (stage 0 + the store); chip means auto t
 
 [[option]]
 id = "TWO_STAGE"
-macro = "MB_FEAT_TWO_STAGE"
+macro = "CONFIG_TWO_STAGE"
 kind = "bool"
 default = false
 cores = ["komorebi"]
@@ -751,7 +751,7 @@ help = "mbtool keygen's .key file, used by the build to sign stage1-s1a.img and 
 # ---- AVR (Lite core) ---------------------------------------------------------------------------------
 [[option]]
 id = "STK500"
-macro = "MU_FEAT_STK500"
+macro = "CONFIG_STK500"
 kind = "bool"
 default = true
 cores = ["lite"]
@@ -761,7 +761,7 @@ help = "Speaks the protocol of Arduino's own bootloader, so the IDE / avrdude up
 
 [[option]]
 id = "EEPROM_RW"
-macro = "MU_FEAT_EEPROM"
+macro = "CONFIG_EEPROM_RW"
 kind = "bool"
 default = true
 cores = ["lite"]
@@ -771,7 +771,7 @@ title = "EEPROM read/write over STK500 (avrdude -U eeprom:...)"
 
 [[option]]
 id = "ENTRY"
-macro = "MU_ENTRY"
+macro = "CONFIG_ENTRY"
 kind = "choice"
 choices = ["reset-pin", "every-reset"]
 default = "reset-pin"
@@ -784,7 +784,7 @@ every-reset: every reset waits the timeout first."""
 
 [[option]]
 id = "TIMEOUT_MS"
-macro = "MU_TIMEOUT_MS"
+macro = "CONFIG_TIMEOUT_MS"
 kind = "choice"
 choices = ["250", "500", "1000", "2000", "4000", "8000"]
 default = "1000"
@@ -795,7 +795,7 @@ title = "Upload wait (ms, a watchdog period)"
 
 [[option]]
 id = "VERIFY"
-macro = "MU_VERIFY"
+macro = "CONFIG_VERIFY"
 kind = "choice"
 choices = ["none", "crc32"]
 default = "crc32"
@@ -808,7 +808,7 @@ none: no check, smallest build."""
 
 [[option]]
 id = "NOAPP_STAY"
-macro = "MU_FEAT_NOAPP_STAY"
+macro = "CONFIG_NOAPP_STAY"
 kind = "bool"
 default = true
 cores = ["lite"]
@@ -818,39 +818,39 @@ title = "No (valid) app: stay in the bootloader"
 
 [[option]]
 id = "APP_REQUEST"
-macro = "MU_FEAT_APP_REQUEST"
+macro = "CONFIG_APP_REQUEST"
 kind = "bool"
 default = true
 cores = ["lite"]
 depends = ["STK500"]
 menu = "lite"
-title = "Apps can reboot into the bootloader (mu_enter_bootloader())"
+title = "Apps can reboot into the bootloader (sly_micro_enter_bootloader())"
 
 [[option]]
 id = "LITE_HANDOFF"
-macro = "MU_FEAT_HANDOFF"
+macro = "CONFIG_LITE_HANDOFF"
 kind = "bool"
 default = true
 cores = ["lite"]
 menu = "lite"
 title = "Boot handoff (reset cause in r2 + GPIOR0-2)"
-help = "MCUSR in r2 (Optiboot convention) and MimiBoot flags in GPIOR0..2; read with mu_handoff()."
+help = "MCUSR in r2 (Optiboot convention) and MimiBoot flags in GPIOR0..2; read with sly_micro_handoff()."
 
 [[option]]
 id = "LITE_TRIAL"
-macro = "MU_FEAT_TRIAL"
+macro = "CONFIG_LITE_TRIAL"
 kind = "bool"
 default = false
 cores = ["lite"]
 depends = ["VERIFY=crc32"]
 menu = "lite"
-title = "Trial boots: a new upload must call mu_confirm()"
-help = """After an upload the app runs under the watchdog; if it resets MU_TRIAL_TRIES times without calling mu_confirm(), the bootloader stops starting it and waits for a new upload.
+title = "Trial boots: a new upload must call sly_micro_confirm()"
+help = """After an upload the app runs under the watchdog; if it resets CONFIG_LITE_TRIES times without calling sly_micro_confirm(), the bootloader stops starting it and waits for a new upload.
 Off by default: ordinary sketches never confirm."""
 
 [[option]]
 id = "LITE_TRIES"
-macro = "MU_TRIAL_TRIES"
+macro = "CONFIG_LITE_TRIES"
 kind = "int"
 default = 3
 range = [1, 15]
@@ -861,29 +861,29 @@ title = "Trial boots before giving up"
 
 [[option]]
 id = "SPM_API"
-macro = "MU_FEAT_SPM_API"
+macro = "CONFIG_SPM_API"
 kind = "bool"
 default = false
 cores = ["lite"]
 menu = "lite"
-title = "Flash-write service for apps (mu_spm(): OTA, data in flash)"
+title = "Flash-write service for apps (sly_micro_spm(): OTA, data in flash)"
 help = "A fixed jump table at the end of flash: apps call the bootloader's SPM routine to erase/write their own flash pages (AVR only allows SPM from the boot section)."
 
 [[option]]
 id = "STAGED_UPDATE"
-macro = "MU_FEAT_STAGED"
+macro = "CONFIG_STAGED_UPDATE"
 kind = "bool"
 default = false
 cores = ["lite"]
 depends = ["SPM_API", "VERIFY=crc32"]
 menu = "lite"
 title = "Staged updates (app writes a new image to upper flash, bootloader installs it)"
-help = """The running app stores a new image in the top half of the app area (mu_spm), then calls mu_stage_commit(len, crc32) and reboots.
+help = """The running app stores a new image in the top half of the app area (sly_micro_spm), then calls sly_micro_stage_commit(len, crc32) and reboots.
 The bootloader checks the CRC, copies it over the app (resumes after a power cut) and records it."""
 
 [[option]]
 id = "LED"
-macro = "MU_FEAT_LED"
+macro = "CONFIG_LED"
 kind = "bool"
 default = true
 cores = ["lite"]

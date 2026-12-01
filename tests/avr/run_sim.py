@@ -130,7 +130,7 @@ def scenario_default(exe, b, work):
         s.send(b"b")
         s.read_until(r"REQ", 3)
         rc, out = s.avrdude(b["part"], "-U", f"eeprom:r:{work}/ee.bin:r")
-        check("mu_enter_bootloader(): the bootloader answers avrdude (EEPROM read)", rc == 0, out)
+        check("sly_micro_enter_bootloader(): the bootloader answers avrdude (EEPROM read)", rc == 0, out)
         ee = bytearray(Path(f"{work}/ee.bin").read_bytes())
         rec = len(ee) - 16
         check("upload left an app record (magic 'Mu') at the top of EEPROM", ee[rec:rec + 2] == b"Mu", ee[rec:].hex())

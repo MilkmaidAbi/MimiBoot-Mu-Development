@@ -2,14 +2,14 @@
  * MimiBoot-Mu: TinyUSB configuration for the USB console (one CDC-ACM port,
  * device only, no RTOS). TinyUSB reads this from every one of its files.
  */
-#ifndef MB_TUSB_CONFIG_H
-#define MB_TUSB_CONFIG_H
+#ifndef SLY_TUSB_CONFIG_H
+#define SLY_TUSB_CONFIG_H
 
-#ifdef MB_CONFIG_HEADER
-#include MB_CONFIG_HEADER
+#ifdef SLY_CONFIG_HEADER
+#include SLY_CONFIG_HEADER
 #endif
 
-#if MB_SAMD_SERIES == 21
+#if SLY_SAMD_SERIES == 21
 #define CFG_TUSB_MCU            OPT_MCU_SAMD21
 #else
 #define CFG_TUSB_MCU            OPT_MCU_SAMD51

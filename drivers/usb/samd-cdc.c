@@ -1,5 +1,5 @@
 /*
- * MimiBoot-Mu - the console over native USB on SAM D21 / D51 (MB_CONSOLE_USB)
+ * MimiBoot-Mu - the console over native USB on SAM D21 / D51 (CONFIG_CONSOLE_USB)
  *
  * One CDC-ACM port: the menu, the command line, uploads and SMP all run over
  * it unchanged. TinyUSB (third_party/tinyusb, 0.21.0, unmodified) does the
@@ -30,24 +30,24 @@
 #include "sly/kernel.h"
 #include "sly/soc.h"
 
-#if MB_CONSOLE_USB
+#if CONFIG_CONSOLE_USB
 #include "tusb.h"
 
-#ifndef MB_USB_VID
-#define MB_USB_VID 0x1209       /* pid.codes */
-#define MB_USB_PID 0x0001       /* pid.codes test PID: for testing only, get your own for a product */
+#ifndef CONFIG_USB_VID
+#define CONFIG_USB_VID 0x1209       /* pid.codes */
+#define CONFIG_USB_PID 0x0001       /* pid.codes test PID: for testing only, get your own for a product */
 #endif
 
 /* ---- registers ------------------------------------------------------------------- */
-#define PORTA_PMUX(n)   (MB_SAMD_PORT_BASE + 0x30u + (uint32_t)(n) / 2u)
-#define PORTA_PINCFG(n) (MB_SAMD_PORT_BASE + 0x40u + (uint32_t)(n))
-#define USB_CTRLA       (MB_SAMD_USB_BASE + 0x00u)  /* 8-bit: SWRST 0, ENABLE 1 */
-#define USB_SYNCBUSY    (MB_SAMD_USB_BASE + 0x02u)  /* 8-bit: SWRST 0, ENABLE 1 */
+#define PORTA_PMUX(n)   (SLY_SAMD_PORT_BASE + 0x30u + (uint32_t)(n) / 2u)
+#define PORTA_PINCFG(n) (SLY_SAMD_PORT_BASE + 0x40u + (uint32_t)(n))
+#define USB_CTRLA       (SLY_SAMD_USB_BASE + 0x00u)  /* 8-bit: SWRST 0, ENABLE 1 */
+#define USB_SYNCBUSY    (SLY_SAMD_USB_BASE + 0x02u)  /* 8-bit: SWRST 0, ENABLE 1 */
 #define SPIN            2000000u
 
-#if MB_SAMD_SERIES == 21
-#define MB_SAMD_PORT_BASE 0x41004400u
-#define MB_SAMD_USB_BASE  0x41005000u
+#if SLY_SAMD_SERIES == 21
+#define SLY_SAMD_PORT_BASE 0x41004400u
+#define SLY_SAMD_USB_BASE  0x41005000u
 #define NVM_CTRLB       0x41004004u     /* RWS 4:1 */
 #define SC_PCLKSR       0x4000080Cu     /* DFLLRDY 4 */
 #define SC_DFLLCTRL     0x40000824u     /* 16-bit */
@@ -71,8 +71,8 @@
 #define USB_PMUX_FN     6u              /* G */
 #define SERIAL_WORDS    { 0x0080A00Cu, 0x0080A040u, 0x0080A044u, 0x0080A048u }
 #else
-#define MB_SAMD_PORT_BASE 0x41008000u
-#define MB_SAMD_USB_BASE  0x41000000u
+#define SLY_SAMD_PORT_BASE 0x41008000u
+#define SLY_SAMD_USB_BASE  0x41000000u
 #define OSC_STATUS      0x40001010u     /* DFLLRDY 8 */
 #define OSC_DFLLCTRLA   0x4000101Cu     /* 8-bit: ENABLE 1 */
 #define OSC_DFLLCTRLB   0x40001020u     /* 8-bit: MODE 0, USBCRM 3, CCDIS 4, WAITLOCK 7 */
@@ -97,7 +97,7 @@ static struct {
     uint16_t dfllctrl;
 } saved;
 
-#if MB_SAMD_SERIES == 21
+#if SLY_SAMD_SERIES == 21
 static void dfll_ready(void) { for (uint32_t n = 0; !(REG32(SC_PCLKSR) & (1u << 4)) && n < SPIN; n++) {} }
 static void gclk_ready(void) { for (uint32_t n = 0; (REG8(GC_STATUS) & 0x80u) && n < SPIN; n++) {} }
 
@@ -140,7 +140,7 @@ static void clock_down(void) {
     REG32(PM_APBBMASK) = saved.apbb;
     REG32(GC_GENCTRL) = 0u | (GEN_SRC_OSC8M << 8) | (1u << 16);              // the CPU back on OSC8M
     gclk_ready();
-    REG32(SYST_RVR) = MB_CLOCK_HZ / 1000u - 1u;
+    REG32(SYST_RVR) = SLY_CLOCK_HZ / 1000u - 1u;
     REG32(SYST_CVR) = 0;
     REG16(SC_DFLLCTRL) = DFLL_ENABLE;                       // ONDEMAND off while reconfiguring
     dfll_ready();
@@ -204,14 +204,14 @@ static void pins(bool usb) {
 }
 
 /* ---- TinyUSB: time, interrupt, descriptors ------------------------------------------- */
-uint32_t tusb_time_millis_api(void) { return mb_cm_ms(); }
+uint32_t tusb_time_millis_api(void) { return sly_cm_ms(); }
 
-void mb_usb_irq(void) { tud_int_handler(0); }
+void sly_usb_irq(void) { tud_int_handler(0); }
 
 static const tusb_desc_device_t dev_desc = {
     .bLength = sizeof(tusb_desc_device_t), .bDescriptorType = TUSB_DESC_DEVICE, .bcdUSB = 0x0200,
     .bDeviceClass = TUSB_CLASS_MISC, .bDeviceSubClass = MISC_SUBCLASS_COMMON, .bDeviceProtocol = MISC_PROTOCOL_IAD,
-    .bMaxPacketSize0 = CFG_TUD_ENDPOINT0_SIZE, .idVendor = MB_USB_VID, .idProduct = MB_USB_PID, .bcdDevice = 0x0200,
+    .bMaxPacketSize0 = CFG_TUD_ENDPOINT0_SIZE, .idVendor = CONFIG_USB_VID, .idProduct = CONFIG_USB_PID, .bcdDevice = 0x0200,
     .iManufacturer = 1, .iProduct = 2, .iSerialNumber = 3, .bNumConfigurations = 1,
 };
 
@@ -235,7 +235,7 @@ const uint16_t* tud_descriptor_string_cb(uint8_t index, uint16_t langid) {
         return out;
     }
     if (index == 1) s = "MimiBoot";
-    else if (index == 2) s = "MimiBoot " MB_BOARD_NAME;
+    else if (index == 2) s = "MimiBoot " SLY_BOARD_NAME;
     else if (index == 3) {                                  // the chip's 128-bit serial number
         static const uint32_t words[4] = SERIAL_WORDS;
         for (int w = 0; w < 4; w++)
@@ -260,12 +260,12 @@ bool mcu_usb_open(uint32_t wait_ms) {
         up = true;
     }
     // someone is there once a terminal opens the port (DTR)
-    uint32_t t0 = mb_cm_ms();
+    uint32_t t0 = sly_cm_ms();
     do {
         tud_task();
         mcu_wdt_feed();
         if (tud_cdc_connected()) return true;
-    } while (mb_cm_ms() - t0 < wait_ms);
+    } while (sly_cm_ms() - t0 < wait_ms);
     return false;
 }
 
@@ -277,22 +277,22 @@ int mcu_usb_getc(void) {
 
 void mcu_usb_write(const char* s, size_t n) {
     if (!up) return;
-    uint32_t t0 = mb_cm_ms();
+    uint32_t t0 = sly_cm_ms();
     while (n && tud_cdc_connected()) {
         uint32_t k = tud_cdc_write(s, (uint32_t)n);
         s += k;
         n -= k;
         tud_cdc_write_flush();
         tud_task();
-        if (k) t0 = mb_cm_ms();
-        else if (mb_cm_ms() - t0 > 500) break;           // the host stopped reading: drop it, don't hang
+        if (k) t0 = sly_cm_ms();
+        else if (sly_cm_ms() - t0 > 500) break;           // the host stopped reading: drop it, don't hang
     }
 }
 
 void mcu_usb_close(void) {
     if (!up) return;
     tud_cdc_write_flush();
-    for (uint32_t t0 = mb_cm_ms(); mb_cm_ms() - t0 < 20;) tud_task();     // let the last bytes go
+    for (uint32_t t0 = sly_cm_ms(); sly_cm_ms() - t0 < 20;) tud_task();     // let the last bytes go
     tud_disconnect();
     __asm volatile("cpsid i" ::: "memory");
     REG8(USB_CTRLA) = 1u;                                   // SWRST: the peripheral back to reset state
@@ -301,6 +301,6 @@ void mcu_usb_close(void) {
     clock_down();
     up = false;
     // a detach the host can see before the next device (the app's) attaches
-    for (volatile uint32_t n = 0; n < MB_CLOCK_HZ / 100u; n++) {}
+    for (volatile uint32_t n = 0; n < SLY_CLOCK_HZ / 100u; n++) {}
 }
-#endif /* MB_CONSOLE_USB */
+#endif /* CONFIG_CONSOLE_USB */

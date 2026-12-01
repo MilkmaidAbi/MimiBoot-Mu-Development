@@ -1,6 +1,6 @@
 /*
  * MimiBoot - encrypted images: AES-CTR, HMAC-SHA256, HKDF, the key envelope
- * (see mimiboot.h for the scheme; X25519 is in mb_ed25519.c, next to the
+ * (see mimiboot.h for the scheme; X25519 is in sly_ed25519.c, next to the
  * field arithmetic it shares with Ed25519)
  *
  * AES is the constant-time bitsliced implementation from BearSSL ("aes_ct",
@@ -36,9 +36,9 @@
 #include "sly/kernel.h"
 #include <string.h>
 
-mb_aes_t mb_upload_key;
+sly_aes_t sly_upload_key;
 
-#if MB_FEAT_ENC
+#if CONFIG_ENCRYPTED_IMAGES
 
 static void wipe(void* p, size_t n) {
     volatile uint8_t* v = p;
@@ -144,7 +144,7 @@ static uint32_t sub_word(uint32_t x) {
     return q[0];
 }
 
-bool mb_aes_init(mb_aes_t* a, const uint8_t* key, size_t len) {
+bool sly_aes_init(sly_aes_t* a, const uint8_t* key, size_t len) {
     static const uint8_t rcon[10] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1B, 0x36 };
     if (len != 16 && len != 32) return false;
     uint32_t rounds = len == 16 ? 10 : 14;
@@ -181,7 +181,7 @@ bool mb_aes_init(mb_aes_t* a, const uint8_t* key, size_t len) {
     return true;
 }
 
-void mb_aes_clear(mb_aes_t* a) { wipe(a, sizeof(*a)); }
+void sly_aes_clear(sly_aes_t* a) { wipe(a, sizeof(*a)); }
 
 static void add_round_key(uint32_t* q, const uint32_t* sk) { for (int i = 0; i < 8; i++) q[i] ^= sk[i]; }
 
@@ -213,7 +213,7 @@ static void mix_columns(uint32_t* q) {
 }
 
 // Encrypt two blocks: in[0..15] and in[16..31] -> out (may alias)
-static void aes2(const mb_aes_t* a, const uint8_t in[32], uint8_t out[32]) {
+static void aes2(const sly_aes_t* a, const uint8_t in[32], uint8_t out[32]) {
     uint32_t q[8];
     for (int i = 0; i < 4; i++) {
         q[i << 1] = dec32le(in + (i << 2));
@@ -238,7 +238,7 @@ static void aes2(const mb_aes_t* a, const uint8_t in[32], uint8_t out[32]) {
     wipe(q, sizeof(q));
 }
 
-void mb_aes_block(const mb_aes_t* a, const uint8_t in[16], uint8_t out[16]) {
+void sly_aes_block(const sly_aes_t* a, const uint8_t in[16], uint8_t out[16]) {
     uint8_t b[32];
     memcpy(b, in, 16);
     memcpy(b + 16, in, 16);
@@ -247,7 +247,7 @@ void mb_aes_block(const mb_aes_t* a, const uint8_t in[16], uint8_t out[16]) {
     wipe(b, sizeof(b));
 }
 
-void mb_aes_ctr(const mb_aes_t* a, const uint8_t nonce[16], uint32_t off, uint8_t* buf, size_t n) {
+void sly_aes_ctr(const sly_aes_t* a, const uint8_t nonce[16], uint32_t off, uint8_t* buf, size_t n) {
     uint8_t ctr[32], ks[32];
     uint32_t c0 = (uint32_t)nonce[12] << 24 | (uint32_t)nonce[13] << 16 | (uint32_t)nonce[14] << 8 | nonce[15];
     uint32_t blk = off >> 4;
@@ -274,56 +274,56 @@ void mb_aes_ctr(const mb_aes_t* a, const uint8_t nonce[16], uint32_t off, uint8_
 // HMAC-SHA256 (RFC 2104), HKDF-SHA256 (RFC 5869)
 // ---------------------------------------------------------------------------
 
-typedef struct { mb_sha256_t in; uint8_t opad[64]; } hmac_t;
+typedef struct { sly_sha256_t in; uint8_t opad[64]; } hmac_t;
 
 static void hmac_init(hmac_t* h, const uint8_t* key, size_t key_len) {
     uint8_t k[64], ipad[64];
     memset(k, 0, sizeof(k));
     if (key_len > 64) {
-        mb_sha256_t s;
-        mb_sha256_init(&s);
-        mb_sha256_update(&s, key, key_len);
-        mb_sha256_final(&s, k);
+        sly_sha256_t s;
+        sly_sha256_init(&s);
+        sly_sha256_update(&s, key, key_len);
+        sly_sha256_final(&s, k);
     } else {
         memcpy(k, key, key_len);
     }
     for (int i = 0; i < 64; i++) { ipad[i] = k[i] ^ 0x36; h->opad[i] = k[i] ^ 0x5c; }
-    mb_sha256_init(&h->in);
-    mb_sha256_update(&h->in, ipad, 64);
+    sly_sha256_init(&h->in);
+    sly_sha256_update(&h->in, ipad, 64);
     wipe(k, sizeof(k));
     wipe(ipad, sizeof(ipad));
 }
 
 static void hmac_final(hmac_t* h, uint8_t out[32]) {
     uint8_t inner[32];
-    mb_sha256_final(&h->in, inner);
-    mb_sha256_t o;
-    mb_sha256_init(&o);
-    mb_sha256_update(&o, h->opad, 64);
-    mb_sha256_update(&o, inner, 32);
-    mb_sha256_final(&o, out);
+    sly_sha256_final(&h->in, inner);
+    sly_sha256_t o;
+    sly_sha256_init(&o);
+    sly_sha256_update(&o, h->opad, 64);
+    sly_sha256_update(&o, inner, 32);
+    sly_sha256_final(&o, out);
     wipe(inner, sizeof(inner));
     wipe(h, sizeof(*h));
 }
 
-void mb_hmac_sha256(const uint8_t* key, size_t key_len, const void* msg, size_t len, uint8_t out[32]) {
+void sly_hmac_sha256(const uint8_t* key, size_t key_len, const void* msg, size_t len, uint8_t out[32]) {
     hmac_t h;
     hmac_init(&h, key, key_len);
-    mb_sha256_update(&h.in, msg, len);
+    sly_sha256_update(&h.in, msg, len);
     hmac_final(&h, out);
 }
 
-void mb_hkdf_sha256(const uint8_t* ikm, size_t ikm_len, const void* info, size_t info_len, uint8_t* okm, size_t okm_len) {
+void sly_hkdf_sha256(const uint8_t* ikm, size_t ikm_len, const void* info, size_t info_len, uint8_t* okm, size_t okm_len) {
     static const uint8_t salt[32];              // "no salt": HashLen zero bytes
     uint8_t prk[32], t[32];
-    mb_hmac_sha256(salt, sizeof(salt), ikm, ikm_len, prk);
+    sly_hmac_sha256(salt, sizeof(salt), ikm, ikm_len, prk);
     size_t got = 0;
     for (uint8_t ctr = 1; got < okm_len; ctr++) {
         hmac_t h;
         hmac_init(&h, prk, 32);
-        if (ctr > 1) mb_sha256_update(&h.in, t, 32);
-        mb_sha256_update(&h.in, info, info_len);
-        mb_sha256_update(&h.in, &ctr, 1);
+        if (ctr > 1) sly_sha256_update(&h.in, t, 32);
+        sly_sha256_update(&h.in, info, info_len);
+        sly_sha256_update(&h.in, &ctr, 1);
         hmac_final(&h, t);
         size_t k = okm_len - got < 32 ? okm_len - got : 32;
         memcpy(okm + got, t, k);
@@ -337,24 +337,24 @@ void mb_hkdf_sha256(const uint8_t* ikm, size_t ikm_len, const void* info, size_t
 // The envelope
 // ---------------------------------------------------------------------------
 
-int mb_enc_unwrap(mb_aes_t* a, const uint8_t* env, size_t n, const uint8_t priv[32]) {
-    if (!priv || n < 4 || env[0] != MB_ENC_TLV_X25519 || env[1] != 0) return MB_E_CORRUPT;
+int sly_enc_unwrap(sly_aes_t* a, const uint8_t* env, size_t n, const uint8_t priv[32]) {
+    if (!priv || n < 4 || env[0] != SLY_ENC_TLV_X25519 || env[1] != 0) return SLY_E_CORRUPT;
     size_t len = (size_t)env[2] | (size_t)env[3] << 8;
-    if (len + 4 != n || (len != 32 + 32 + 16 && len != 32 + 32 + 32)) return MB_E_CORRUPT;
+    if (len + 4 != n || (len != 32 + 32 + 16 && len != 32 + 32 + 32)) return SLY_E_CORRUPT;
     size_t klen = len - 64;
     const uint8_t* epk = env + 4, *tag = env + 4 + 32, *ckey = env + 4 + 64;
     uint8_t shared[32], derived[32 + 32], mac[32], key[32];
     static const uint8_t zero[16];
-    int rc = MB_E_SIGNATURE;
-    if (!mb_x25519(shared, priv, epk)) goto out;
-    mb_hkdf_sha256(shared, 32, "MCUBoot_ECIES_v1", 16, derived, klen + 32);
-    mb_hmac_sha256(derived + klen, 32, ckey, klen, mac);
-    if (mb_ct_diff(mac, tag, 32) != 0) goto out;
-    if (!mb_aes_init(a, derived, klen)) goto out;
+    int rc = SLY_E_SIGNATURE;
+    if (!sly_x25519(shared, priv, epk)) goto out;
+    sly_hkdf_sha256(shared, 32, "MCUBoot_ECIES_v1", 16, derived, klen + 32);
+    sly_hmac_sha256(derived + klen, 32, ckey, klen, mac);
+    if (sly_ct_diff(mac, tag, 32) != 0) goto out;
+    if (!sly_aes_init(a, derived, klen)) goto out;
     memcpy(key, ckey, klen);
-    mb_aes_ctr(a, zero, 0, key, klen);          // the wrapped key, with a zero counter
-    mb_aes_clear(a);
-    rc = mb_aes_init(a, key, klen) ? MB_OK : MB_E_SIGNATURE;
+    sly_aes_ctr(a, zero, 0, key, klen);          // the wrapped key, with a zero counter
+    sly_aes_clear(a);
+    rc = sly_aes_init(a, key, klen) ? SLY_OK : SLY_E_SIGNATURE;
 out:
     wipe(shared, sizeof(shared));
     wipe(derived, sizeof(derived));
@@ -362,13 +362,13 @@ out:
     return rc;
 }
 
-#else /* !MB_FEAT_ENC */
-int mb_enc_unwrap(mb_aes_t* a, const uint8_t* env, size_t n, const uint8_t priv[32]) {
+#else /* !CONFIG_ENCRYPTED_IMAGES */
+int sly_enc_unwrap(sly_aes_t* a, const uint8_t* env, size_t n, const uint8_t priv[32]) {
     (void)a; (void)env; (void)n; (void)priv;
-    return MB_E_UNSUPP;
+    return SLY_E_UNSUPP;
 }
-void mb_aes_ctr(const mb_aes_t* a, const uint8_t nonce[16], uint32_t off, uint8_t* buf, size_t n) {
+void sly_aes_ctr(const sly_aes_t* a, const uint8_t nonce[16], uint32_t off, uint8_t* buf, size_t n) {
     (void)a; (void)nonce; (void)off; (void)buf; (void)n;
 }
-void mb_aes_clear(mb_aes_t* a) { (void)a; }
+void sly_aes_clear(sly_aes_t* a) { (void)a; }
 #endif

@@ -30,14 +30,14 @@ static const struct { uint32_t off, len; } region[] = {
 
 static void fix_crcs(void) {
     for (size_t r = 2; r < 6; r++) {
-        mb_image_hdr_t* h = (mb_image_hdr_t*)(sim_flash + region[r].off);
-        if (h->magic != MB_IMG_MAGIC) continue;
+        sly_image_hdr_t* h = (sly_image_hdr_t*)(sim_flash + region[r].off);
+        if (h->magic != SLY_IMG_MAGIC) continue;
         h->payload_size %= 0x3000;          // small payloads: hashing doesn't eat the fuzzer's time
-        mb_image_seal(h);
+        sly_image_seal(h);
     }
-    for (uint32_t o = 0x10000; o < 0x12000; o += MB_BCL_REC_SIZE) {
-        mb_bcl_rec_t* rec = (mb_bcl_rec_t*)(sim_flash + o);
-        if (rec->magic == MB_BCL_REC_MAGIC) rec->crc = mb_crc32(0, rec, offsetof(mb_bcl_rec_t, crc));
+    for (uint32_t o = 0x10000; o < 0x12000; o += SLY_BCL_REC_SIZE) {
+        sly_bcl_rec_t* rec = (sly_bcl_rec_t*)(sim_flash + o);
+        if (rec->magic == SLY_BCL_REC_MAGIC) rec->crc = sly_crc32(0, rec, offsetof(sly_bcl_rec_t, crc));
     }
 }
 
@@ -46,19 +46,19 @@ static bool mailbox;
 
 static void decide(void* ctx) {
     (void)ctx;
-    static mb_bcl_t log;
-    static mb_config_t cfg;
-    static mb_slot_info_t info[MB_MAX_SLOTS];
-    static mb_plan_t plan;
-    mb_bcl_load(&log, &sim_port);
-    mb_config_load(&sim_port, &cfg);
+    static sly_bcl_t log;
+    static sly_config_t cfg;
+    static sly_slot_info_t info[SLY_MAX_SLOTS];
+    static sly_plan_t plan;
+    sly_bcl_load(&log, &sim_port);
+    sly_config_load(&sim_port, &cfg);
     if (mailbox) {
-        mb_bcl_rec_t r = log.cur;
-        r.last_slot = MB_SLOT_A;
-        mb_mailbox_take(&sim_port, &r);
+        sly_bcl_rec_t r = log.cur;
+        r.last_slot = SLY_SLOT_A;
+        sly_mailbox_take(&sim_port, &r);
     }
-    mb_decide(&sim_port, &log, &cfg, info, 0, &plan);
-    if (plan.choice.slot != MB_SLOT_NONE) mb_boot(&sim_port, &log, &cfg, info, &plan);   // launches: longjmps out
+    sly_decide(&sim_port, &log, &cfg, info, 0, &plan);
+    if (plan.choice.slot != SLY_SLOT_NONE) sly_boot(&sim_port, &log, &cfg, info, &plan);   // launches: longjmps out
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t* d, size_t n) {
@@ -69,7 +69,7 @@ int LLVMFuzzerTestOneInput(const uint8_t* d, size_t n) {
         memset(sim_flash + region[r].off, 0xFF, region[r].len);
     sim.fault_slot = -1;
     sim.stage1_slot = -1;
-    sim.reset_cause = MB_RESET_POWER;
+    sim.reset_cause = SLY_RESET_POWER;
     sim.out_len = 0;
     sim_two_stage((d[0] & 4) != 0, NULL);
     sim_store_two((d[0] & 8) != 0);
@@ -77,7 +77,7 @@ int LLVMFuzzerTestOneInput(const uint8_t* d, size_t n) {
     sim_lms((d[0] & 16) ? lms_public : NULL, NULL);     // bit 4: LMS keys (signatures read from slot header sectors)
     size_t i = 1;
     mailbox = (d[0] & 32) != 0;
-    mb_mailbox_t m;
+    sly_mailbox_t m;
     memset(&m, 0, sizeof(m));
     if (mailbox) {                                      // the mailbox first, then the flash regions
         size_t k = n - i < sizeof(m) ? n - i : sizeof(m);
@@ -91,34 +91,34 @@ int LLVMFuzzerTestOneInput(const uint8_t* d, size_t n) {
     }
     if (d[0] & 1) fix_crcs();
     if (mailbox) {
-        mb_image_hdr_t* h = (mb_image_hdr_t*)(sim_flash + region[2].off);
-        h->magic = MB_IMG_MAGIC;
-        h->hdr_version = MB_IMG_HDR_VERSION;
-        h->hdr_size = MB_IMG_HDR_SIZE;
-        h->payload_offset = MB_IMG_PAYLOAD_OFF;
+        sly_image_hdr_t* h = (sly_image_hdr_t*)(sim_flash + region[2].off);
+        h->magic = SLY_IMG_MAGIC;
+        h->hdr_version = SLY_IMG_HDR_VERSION;
+        h->hdr_size = SLY_IMG_HDR_SIZE;
+        h->payload_offset = SLY_IMG_PAYLOAD_OFF;
         h->payload_size = h->payload_size % 0x3000 + 1;
         h->handoff_addr = MBOX_ADDR;
-        h->handoff_size = MB_HANDOFF_V2_SIZE;
-        mb_image_seal(h);
-        m.magic = MB_MAILBOX_MAGIC;
-        m.version = MB_MAILBOX_VERSION;
+        h->handoff_size = SLY_HANDOFF_V2_SIZE;
+        sly_image_seal(h);
+        m.magic = SLY_MAILBOX_MAGIC;
+        m.version = SLY_MAILBOX_VERSION;
         m.size = sizeof(m);
-        m.image_id = mb_image_id(h);
-        m.crc = mb_crc32(0, &m, offsetof(mb_mailbox_t, crc));
+        m.image_id = sly_image_id(h);
+        m.crc = sly_crc32(0, &m, offsetof(sly_mailbox_t, crc));
         memcpy(sim_ram + (MBOX_ADDR - SIM_RAM_BASE), &m, sizeof(m));
     }
     if (d[0] & 4) {
-        mb_stage0_choice_t c;
-        mb_stage0_choose(&sim_port, &c);
+        sly_stage0_choice_t c;
+        sly_stage0_choose(&sim_port, &c);
     }
-    uint32_t fl[MB_FLOOR_COUNT];
-    mb_floor_get(&sim_port, fl);
+    uint32_t fl[SLY_FLOOR_COUNT];
+    sly_floor_get(&sim_port, fl);
     if (d[0] & 8) {
-        mb_floor_raise(&sim_port, MB_FLOOR_SECURITY, fl[MB_FLOOR_SECURITY] + 1);
-        mb_store_append(&sim_port, MB_STORE_S1_ATTEMPT, 0x12345678u);
-        uint32_t after[MB_FLOOR_COUNT];
-        mb_floor_get(&sim_port, after);
-        for (int w = 0; w < MB_FLOOR_COUNT; w++)     // a compaction never lowers a floor
+        sly_floor_raise(&sim_port, SLY_FLOOR_SECURITY, fl[SLY_FLOOR_SECURITY] + 1);
+        sly_store_append(&sim_port, SLY_STORE_S1_ATTEMPT, 0x12345678u);
+        uint32_t after[SLY_FLOOR_COUNT];
+        sly_floor_get(&sim_port, after);
+        for (int w = 0; w < SLY_FLOOR_COUNT; w++)     // a compaction never lowers a floor
             if (after[w] < fl[w]) __builtin_trap();
     }
     sim_guard(decide, NULL);

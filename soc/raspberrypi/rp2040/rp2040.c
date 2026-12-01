@@ -4,7 +4,7 @@
 #include "pico/bootrom.h"
 #include "pico/stdio_usb.h"
 #include "pico/stdlib.h"
-#ifdef MB_RP2040_CLIENT
+#ifdef SLY_RP2040_CLIENT
 #include "pico/flash.h"
 #endif
 #include "hardware/flash.h"
@@ -20,45 +20,45 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef MB_RAM_PROBE
+#ifdef SLY_RAM_PROBE
 #define LOADER_RAM 0x20010000u
 #else
 #define LOADER_RAM 0x20020000u
 #endif
-#ifndef MB_RP2040_LAYOUT
+#ifndef SLY_RP2040_LAYOUT
 #if PICO_FLASH_SIZE_BYTES >= (16u << 20)
-#define MB_RP2040_LAYOUT MB_LAYOUT_16M_INIT
+#define SLY_RP2040_LAYOUT SLY_LAYOUT_16M_INIT
 #elif PICO_FLASH_SIZE_BYTES >= (4u << 20)
-#define MB_RP2040_LAYOUT MB_LAYOUT_4M_INIT
+#define SLY_RP2040_LAYOUT SLY_LAYOUT_4M_INIT
 #else
-#define MB_RP2040_LAYOUT MB_LAYOUT_2M_INIT
+#define SLY_RP2040_LAYOUT SLY_LAYOUT_2M_INIT
 #endif
 #endif
-static const mb_layout_t layout = MB_RP2040_LAYOUT;
-#ifdef MB_RAM_PROBE
+static const sly_layout_t layout = SLY_RP2040_LAYOUT;
+#ifdef SLY_RAM_PROBE
 static bool writes_enabled = false;
 #else
 static bool writes_enabled = true;
 #endif
-#ifdef MB_KEYS_HEADER
-#include MB_KEYS_HEADER
+#ifdef SLY_KEYS_HEADER
+#include SLY_KEYS_HEADER
 #endif
-#ifdef MB_TRUSTED_KEY_COUNT
-static const uint8_t trusted[MB_TRUSTED_KEY_COUNT][32] = MB_TRUSTED_KEYS;
-static const mb_keyring_t keyring = {MB_TRUSTED_KEY_COUNT, trusted};
+#ifdef SLY_TRUSTED_KEY_COUNT
+static const uint8_t trusted[SLY_TRUSTED_KEY_COUNT][32] = SLY_TRUSTED_KEYS;
+static const sly_keyring_t keyring = {SLY_TRUSTED_KEY_COUNT, trusted};
 #define KEYRING (&keyring)
 #else
 #define KEYRING NULL
 #endif
-#if MB_FEAT_LMS && defined(MB_TRUSTED_LMS_KEY_COUNT)
-static const uint8_t trusted_lms[MB_TRUSTED_LMS_KEY_COUNT][MB_LMS_PUB_MAX] = MB_TRUSTED_LMS_KEYS;
-static const mb_keyring_lms_t lms_ring = {MB_TRUSTED_LMS_KEY_COUNT, trusted_lms};
+#if CONFIG_LMS && defined(SLY_TRUSTED_LMS_KEY_COUNT)
+static const uint8_t trusted_lms[SLY_TRUSTED_LMS_KEY_COUNT][SLY_LMS_PUB_MAX] = SLY_TRUSTED_LMS_KEYS;
+static const sly_keyring_lms_t lms_ring = {SLY_TRUSTED_LMS_KEY_COUNT, trusted_lms};
 #define LMS_RING (&lms_ring)
 #else
 #define LMS_RING NULL
 #endif
-#ifndef MB_REQUIRE_SIGNATURE
-#define MB_REQUIRE_SIGNATURE 0
+#ifndef CONFIG_REQUIRE_SIGNATURE
+#define CONFIG_REQUIRE_SIGNATURE 0
 #endif
 static uint8_t jedec[3];
 static void __no_inline_not_in_flash_func(flash_xip)(void) {
@@ -88,15 +88,15 @@ static void __no_inline_not_in_flash_func(read_jedec)(void) {
 }
 static int rd(uint32_t off, void *buf, size_t n) {
     if (off > layout.flash_size || n > layout.flash_size - off)
-        return MB_E_BADARG;
+        return SLY_E_BADARG;
     memcpy(buf, (const void *)(0x10000000u + off), n);
     return 0;
 }
 static int __no_inline_not_in_flash_func(raw_er)(uint32_t off, size_t n) {
     if (!writes_enabled || off < layout.boot.size)
-        return MB_E_REFUSED;
+        return SLY_E_REFUSED;
     if ((off & 4095) || (n & 4095) || off > layout.flash_size || n > layout.flash_size - off)
-        return MB_E_BADARG;
+        return SLY_E_BADARG;
     uint32_t key = save_and_disable_interrupts();
     ((rom_connect_internal_flash_fn)rom_func_lookup_inline(ROM_FUNC_CONNECT_INTERNAL_FLASH))();
     ((rom_flash_exit_xip_fn)rom_func_lookup_inline(ROM_FUNC_FLASH_EXIT_XIP))();
@@ -108,9 +108,9 @@ static int __no_inline_not_in_flash_func(raw_er)(uint32_t off, size_t n) {
 }
 static int __no_inline_not_in_flash_func(raw_pg)(uint32_t off, const void *buf, size_t n) {
     if (!writes_enabled || off < layout.boot.size)
-        return MB_E_REFUSED;
+        return SLY_E_REFUSED;
     if ((off & 255) || (n & 255) || off > layout.flash_size || n > layout.flash_size - off)
-        return MB_E_BADARG;
+        return SLY_E_BADARG;
     uint32_t key = save_and_disable_interrupts();
     ((rom_connect_internal_flash_fn)rom_func_lookup_inline(ROM_FUNC_CONNECT_INTERNAL_FLASH))();
     ((rom_flash_exit_xip_fn)rom_func_lookup_inline(ROM_FUNC_FLASH_EXIT_XIP))();
@@ -122,7 +122,7 @@ static int __no_inline_not_in_flash_func(raw_pg)(uint32_t off, const void *buf, 
 }
 /* SDK client writes require an explicit other-core rendezvous. Loader-only
  * writes run before core1 is launched. Never silently assume an OS core is idle. */
-#ifdef MB_RP2040_CLIENT
+#ifdef SLY_RP2040_CLIENT
 typedef struct {
     uint32_t off;
     size_t n;
@@ -135,14 +135,14 @@ static void __no_inline_not_in_flash_func(do_flash_op)(void *v) {
     o->result = o->erase ? raw_er(o->off, o->n) : raw_pg(o->off, o->buf, o->n);
 }
 static int er(uint32_t off, size_t n) {
-    flash_op_t o = {off, n, NULL, true, MB_E_IO};
+    flash_op_t o = {off, n, NULL, true, SLY_E_IO};
     int rc = flash_safe_execute(do_flash_op, &o, 1000);
-    return rc == PICO_OK ? o.result : MB_E_IO;
+    return rc == PICO_OK ? o.result : SLY_E_IO;
 }
 static int pg(uint32_t off, const void *b, size_t n) {
-    flash_op_t o = {off, n, b, false, MB_E_IO};
+    flash_op_t o = {off, n, b, false, SLY_E_IO};
     int rc = flash_safe_execute(do_flash_op, &o, 1000);
-    return rc == PICO_OK ? o.result : MB_E_IO;
+    return rc == PICO_OK ? o.result : SLY_E_IO;
 }
 #else
 #define er raw_er
@@ -151,25 +151,25 @@ static int pg(uint32_t off, const void *b, size_t n) {
 static void *ram(uint32_t a, uint32_t n) {
     return a >= 0x20000000u && a < LOADER_RAM && n <= LOADER_RAM - a ? (void *)a : NULL;
 }
-static bool can_start(const mb_image_hdr_t *h) {
-    return h->load_type == MB_LOAD_RAM && (h->arch == MB_ARCH_ARM || h->arch == MB_ARCH_ANY) &&
+static bool can_start(const sly_image_hdr_t *h) {
+    return h->load_type == SLY_LOAD_RAM && (h->arch == SLY_ARCH_ARM || h->arch == SLY_ARCH_ANY) &&
            ram(h->load_addr, h->payload_size);
 }
 static void __attribute__((naked, noreturn)) jump_image(uint32_t sp, uint32_t pc) {
     __asm volatile("msr msp,r0\n bx r1");
 }
-static int launch_ram(const mb_image_hdr_t *h) {
+static int launch_ram(const sly_image_hdr_t *h) {
     if (!can_start(h))
-        return MB_E_REFUSED;
+        return SLY_E_REFUSED;
     uint32_t vectors = h->entry ? h->entry : h->load_addr;
     if ((vectors & 255) || h->payload_size < 8 || vectors < h->load_addr ||
         vectors > h->load_addr + h->payload_size - 8)
-        return MB_E_CORRUPT;
+        return SLY_E_CORRUPT;
     uint32_t *v = (uint32_t *)vectors;
     uint32_t sp = v[0], pc = v[1];
     if (sp < 0x20000000 || sp > 0x20042000 || (sp & 7) || !(pc & 1) || (pc & ~1u) < h->load_addr ||
         (pc & ~1u) >= h->load_addr + h->payload_size)
-        return MB_E_CORRUPT;
+        return SLY_E_CORRUPT;
     stdio_flush();
     sleep_ms(20);
     stdio_usb_deinit();
@@ -201,7 +201,7 @@ static void reboot(void) {
 }
 static void rom(void) { reset_usb_boot(0, 0); }
 
-#ifndef MB_RAM_PROBE
+#ifndef SLY_RAM_PROBE
 static bool __no_inline_not_in_flash_func(key_now)(void) {
     uint32_t key = save_and_disable_interrupts();
     uint32_t old = ioqspi_hw->io[1].ctrl;
@@ -215,7 +215,7 @@ static bool __no_inline_not_in_flash_func(key_now)(void) {
 }
 #endif
 static bool button(void) {
-#ifdef MB_RAM_PROBE
+#ifdef SLY_RAM_PROBE
     return true;
 #else
     uint32_t end = tm() + 600;
@@ -236,23 +236,23 @@ static bool button(void) {
     return hit;
 #endif
 }
-static uint32_t caps(void) { return MB_CAP_CONTROL | MB_CAP_CONFIG | MB_CAP_RAM | MB_CAP_ARM; }
-static int prepare(mb_topology_t t) { return t.core0 == MB_ARCH_ARM && t.core1 == MB_ARCH_ARM ? MB_OK : MB_E_UNSUPP; }
+static uint32_t caps(void) { return SLY_CAP_CONTROL | SLY_CAP_CONFIG | SLY_CAP_RAM | SLY_CAP_ARM; }
+static int prepare(sly_topology_t t) { return t.core0 == SLY_ARCH_ARM && t.core1 == SLY_ARCH_ARM ? SLY_OK : SLY_E_UNSUPP; }
 
 static uint32_t cause(void) {
-    return watchdog_enable_caused_reboot() ? MB_RESET_WATCHDOG
-           : watchdog_caused_reboot()      ? MB_RESET_SOFT
-                                           : MB_RESET_POWER;
+    return watchdog_enable_caused_reboot() ? SLY_RESET_WATCHDOG
+           : watchdog_caused_reboot()      ? SLY_RESET_SOFT
+                                           : SLY_RESET_POWER;
 }
 static const char *reason(void) { return "RP2040"; }
-const mb_port_t mb_rp2040_port = {.capabilities = caps,
+const sly_port_t sly_rp2040_port = {.capabilities = caps,
                                   .prepare_topology = prepare,
                                   .name = "rp2040",
                                   .target = "rp2040",
                                   .layout = &layout,
-                                  .arch = MB_ARCH_ARM,
+                                  .arch = SLY_ARCH_ARM,
                                   .keys = KEYRING, .lms_keys = LMS_RING,
-                                  .require_signature = MB_REQUIRE_SIGNATURE,
+                                  .require_signature = CONFIG_REQUIRE_SIGNATURE,
                                   .flash_read = rd,
                                   .flash_erase = er,
                                   .flash_program = pg,
@@ -270,12 +270,12 @@ const mb_port_t mb_rp2040_port = {.capabilities = caps,
                                   .reboot_rom = rom,
                                   .reset_cause = cause,
                                   .reset_reason = reason};
-#ifndef MB_RP2040_CLIENT
+#ifndef SLY_RP2040_CLIENT
 int main(void) {
     stdio_init_all();
     flash_xip();
     read_jedec();
-#ifdef MB_RAM_PROBE
+#ifdef SLY_RAM_PROBE
     while (!stdio_usb_connected())
         sleep_ms(1);
     puts("MimiBoot RP2040 RAM probe; flash writes locked");
@@ -308,7 +308,7 @@ int main(void) {
             uint32_t crc = 0;
             for (uint32_t off = 0; off < count; off += 256) {
                 size_t len = count - off < 256 ? count - off : 256;
-                crc = mb_crc32(crc, flash + off, len);
+                crc = sly_crc32(crc, flash + off, len);
                 write_port((const char *)flash + off, len);
             }
             write_port((const char *)&crc, 4);
@@ -330,7 +330,7 @@ int main(void) {
             puts("jedec | backup <exact bytes> | mimiboot | enable-writes AFTER-BACKUP | bootsel");
     }
 #endif
-    mb_main(&mb_rp2040_port);
+    sly_main(&sly_rp2040_port);
 }
 
 #endif

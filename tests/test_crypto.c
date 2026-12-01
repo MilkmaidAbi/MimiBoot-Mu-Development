@@ -22,9 +22,9 @@ static void unhex(const char* h, uint8_t* out) {
 
 static void tohex(const uint8_t* b, int n, char* out) { for (int i = 0; i < n; i++) sprintf(out + 2 * i, "%02x", b[i]); }
 
-#if MB_FEAT_LMS
+#if CONFIG_LMS
 #include "tests/gen_lms.h"
-extern uint32_t mb_sha256_blocks;
+extern uint32_t sly_sha256_blocks;
 
 static size_t unhex_n(const char* h, uint8_t* out, size_t cap) {
     size_t n = strlen(h) / 2;
@@ -36,10 +36,10 @@ static size_t unhex_n(const char* h, uint8_t* out, size_t cap) {
 typedef struct { const uint8_t* sig; uint32_t len; int fail_at; } lms_rd_t;    /* a reader that can fail */
 static int failing_read(void* ctx, uint32_t off, void* buf, size_t n) {
     lms_rd_t* r = ctx;
-    if (r->fail_at >= 0 && off + n > (uint32_t)r->fail_at) return MB_E_IO;
-    if (off + n > r->len) return MB_E_CORRUPT;
+    if (r->fail_at >= 0 && off + n > (uint32_t)r->fail_at) return SLY_E_IO;
+    if (off + n > r->len) return SLY_E_CORRUPT;
     memcpy(buf, r->sig + off, n);
-    return MB_OK;
+    return SLY_OK;
 }
 
 // LMS against the published vectors (RFC 8554 Appendix F, NIST ACVP), signatures from
@@ -53,8 +53,8 @@ static void test_crypto_lms(void) {
         size_t mn = unhex_n(lms_vectors[i].msg, msg, sizeof(msg));
         size_t sn = unhex_n(lms_vectors[i].sig, sig, sizeof(sig));
         CK(pn && sn && strlen(lms_vectors[i].msg) / 2 == mn, "%s: vector too big for the test buffers", lms_vectors[i].src);
-        mb_lms_ram_t r = {sig, (uint32_t)sn};
-        bool ok = mb_lms_pub_len(pub) == pn && mb_lms_verify(msg, mn, pub, mb_lms_read_ram, &r, (uint32_t)sn);
+        sly_lms_ram_t r = {sig, (uint32_t)sn};
+        bool ok = sly_lms_pub_len(pub) == pn && sly_lms_verify(msg, mn, pub, sly_lms_read_ram, &r, (uint32_t)sn);
         CK(ok == lms_vectors[i].ok, "%s: expected %s, got %s", lms_vectors[i].src, lms_vectors[i].ok ? "valid" : "invalid",
            ok ? "accepted" : "refused");
         if (!lms_vectors[i].ok || !ok) continue;
@@ -64,48 +64,48 @@ static void test_crypto_lms(void) {
         for (unsigned k = 0; k < sizeof(spots) / sizeof(spots[0]); k++) {
             memcpy(bad, sig, sn);
             bad[spots[k]] ^= 0x10;
-            mb_lms_ram_t b = {bad, (uint32_t)sn};
-            CK(!mb_lms_verify(msg, mn, pub, mb_lms_read_ram, &b, (uint32_t)sn), "%s: bit flip at %u accepted",
+            sly_lms_ram_t b = {bad, (uint32_t)sn};
+            CK(!sly_lms_verify(msg, mn, pub, sly_lms_read_ram, &b, (uint32_t)sn), "%s: bit flip at %u accepted",
                lms_vectors[i].src, spots[k]);
         }
         msg[0] ^= 1;
-        CK(!mb_lms_verify(msg, mn, pub, mb_lms_read_ram, &r, (uint32_t)sn), "%s: changed message accepted", lms_vectors[i].src);
+        CK(!sly_lms_verify(msg, mn, pub, sly_lms_read_ram, &r, (uint32_t)sn), "%s: changed message accepted", lms_vectors[i].src);
         msg[0] ^= 1;
-        CK(!mb_lms_verify(msg, mn, pub, mb_lms_read_ram, &r, (uint32_t)sn - 1), "%s: short length accepted", lms_vectors[i].src);
+        CK(!sly_lms_verify(msg, mn, pub, sly_lms_read_ram, &r, (uint32_t)sn - 1), "%s: short length accepted", lms_vectors[i].src);
         lms_rd_t f = {sig, (uint32_t)sn, (int)sn / 3};
-        CK(!mb_lms_verify(msg, mn, pub, failing_read, &f, (uint32_t)sn), "%s: read error accepted", lms_vectors[i].src);
+        CK(!sly_lms_verify(msg, mn, pub, failing_read, &f, (uint32_t)sn), "%s: read error accepted", lms_vectors[i].src);
         memcpy(bad, sig, sn);
         unsigned h = pub[3] >= 0x0A ? 5u * (pub[3] - 9u) : 5u * (pub[3] - 4u);
         uint32_t q = 1u << h;
         bad[0] = (uint8_t)(q >> 24); bad[1] = (uint8_t)(q >> 16); bad[2] = (uint8_t)(q >> 8); bad[3] = (uint8_t)q;
-        mb_lms_ram_t b = {bad, (uint32_t)sn};
-        CK(!mb_lms_verify(msg, mn, pub, mb_lms_read_ram, &b, (uint32_t)sn), "%s: q = 2^h accepted", lms_vectors[i].src);
+        sly_lms_ram_t b = {bad, (uint32_t)sn};
+        CK(!sly_lms_verify(msg, mn, pub, sly_lms_read_ram, &b, (uint32_t)sn), "%s: q = 2^h accepted", lms_vectors[i].src);
         // a different key (another I) with the same signature
         pub[8] ^= 1;
-        CK(!mb_lms_verify(msg, mn, pub, mb_lms_read_ram, &r, (uint32_t)sn), "%s: other key accepted", lms_vectors[i].src);
+        CK(!sly_lms_verify(msg, mn, pub, sly_lms_read_ram, &r, (uint32_t)sn), "%s: other key accepted", lms_vectors[i].src);
         pub[8] ^= 1;
         // what a check costs: SHA-256 blocks (one per chain step), for the parameter sets offered
         if (pn == 56 && (pub[7] == 3 || pub[7] == 4) && (pub[3] == 5 || pub[3] == 6)) {
-            uint32_t before = mb_sha256_blocks;
-            mb_lms_verify(msg, mn, pub, mb_lms_read_ram, &r, (uint32_t)sn);
+            uint32_t before = sly_sha256_blocks;
+            sly_lms_verify(msg, mn, pub, sly_lms_read_ram, &r, (uint32_t)sn);
             printf("  %-34s H%-2u W%u: %u SHA-256 blocks\n", lms_vectors[i].src, h, pub[7] == 3 ? 4u : 8u,
-                   (unsigned)(mb_sha256_blocks - before));
+                   (unsigned)(sly_sha256_blocks - before));
         }
     }
     // types that aren't LMS-with-SHA-256, or an n/m mismatch
     memset(pub, 0, sizeof(pub));
     pub[3] = 0x0F; pub[7] = 3;
-    CK(mb_lms_sig_len(pub) == 0, "unknown LMS type has a signature length");
+    CK(sly_lms_sig_len(pub) == 0, "unknown LMS type has a signature length");
     pub[3] = 5; pub[7] = 7;           // m = 32 with n = 24
-    CK(mb_lms_sig_len(pub) == 0, "mixed n/m accepted");
+    CK(sly_lms_sig_len(pub) == 0, "mixed n/m accepted");
     pub[3] = 6; pub[7] = 3;
-    CK(mb_lms_sig_len(pub) == 2508, "H10/W4 signature size");
+    CK(sly_lms_sig_len(pub) == 2508, "H10/W4 signature size");
     pub[8] = 0x11; pub[9] = 0x22; pub[10] = 0x33; pub[11] = 0x44;
-    CK(mb_lms_key_id(pub) == 0x44332211u, "key id = the first 4 bytes of I, LE");
+    CK(sly_lms_key_id(pub) == 0x44332211u, "key id = the first 4 bytes of I, LE");
 }
 #endif
 
-#if MB_FEAT_ENC
+#if CONFIG_ENCRYPTED_IMAGES
 #include "tests/gen_enc.h"
 
 static bool eqhex(const uint8_t* b, size_t n, const char* want) {
@@ -120,16 +120,16 @@ static bool eqhex(const uint8_t* b, size_t n, const char* want) {
 static void test_crypto_enc(void) {
     printf("AES (FIPS-197 C.1, C.3), AES-CTR (SP 800-38A F.5.1, F.5.5)\n");
     uint8_t k[32], in[64], out[64], nonce[16];
-    mb_aes_t a;
+    sly_aes_t a;
     unhex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", k);
     unhex("00112233445566778899aabbccddeeff", in);
-    CK(mb_aes_init(&a, k, 16), "AES-128 key schedule");
-    mb_aes_block(&a, in, out);
+    CK(sly_aes_init(&a, k, 16), "AES-128 key schedule");
+    sly_aes_block(&a, in, out);
     CK(eqhex(out, 16, "69c4e0d86a7b0430d8cdb78070b4c55a"), "FIPS-197 C.1");
-    CK(mb_aes_init(&a, k, 32), "AES-256 key schedule");
-    mb_aes_block(&a, in, out);
+    CK(sly_aes_init(&a, k, 32), "AES-256 key schedule");
+    sly_aes_block(&a, in, out);
     CK(eqhex(out, 16, "8ea2b7ca516745bfeafc49904b496089"), "FIPS-197 C.3");
-    CK(!mb_aes_init(&a, k, 24), "AES-192 is not offered");
+    CK(!sly_aes_init(&a, k, 24), "AES-192 is not offered");
     static const char* pt = "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51"
                             "30c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710";
     struct { const char* key; const char* ct; } ctr[] = {
@@ -141,32 +141,32 @@ static void test_crypto_enc(void) {
     unhex("f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff", nonce);
     for (unsigned i = 0; i < 2; i++) {
         unhex(ctr[i].key, k);
-        CK(mb_aes_init(&a, k, strlen(ctr[i].key) / 2), "CTR key %u", i);
+        CK(sly_aes_init(&a, k, strlen(ctr[i].key) / 2), "CTR key %u", i);
         unhex(pt, out);
-        mb_aes_ctr(&a, nonce, 0, out, 64);
+        sly_aes_ctr(&a, nonce, 0, out, 64);
         CK(eqhex(out, 64, ctr[i].ct), "SP 800-38A CTR vector %u", i);
         // the same keystream from any starting offset, in any piece sizes
         unhex(pt, out);
         static const uint32_t cuts[] = { 0, 1, 15, 16, 17, 31, 33, 47, 64 };
         for (unsigned c = 0; c + 1 < sizeof cuts / sizeof cuts[0]; c++)
-            mb_aes_ctr(&a, nonce, cuts[c], out + cuts[c], cuts[c + 1] - cuts[c]);
+            sly_aes_ctr(&a, nonce, cuts[c], out + cuts[c], cuts[c + 1] - cuts[c]);
         CK(eqhex(out, 64, ctr[i].ct), "SP 800-38A CTR vector %u, in odd pieces", i);
     }
-    mb_aes_clear(&a);
+    sly_aes_clear(&a);
 
     printf("HMAC-SHA256 (RFC 4231), HKDF-SHA256 (RFC 5869 case 3)\n");
     unhex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b", k);
-    mb_hmac_sha256(k, 20, "Hi There", 8, out);
+    sly_hmac_sha256(k, 20, "Hi There", 8, out);
     CK(eqhex(out, 32, "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"), "RFC 4231 case 1");
-    mb_hmac_sha256((const uint8_t*)"Jefe", 4, "what do ya want for nothing?", 28, out);
+    sly_hmac_sha256((const uint8_t*)"Jefe", 4, "what do ya want for nothing?", 28, out);
     CK(eqhex(out, 32, "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"), "RFC 4231 case 2");
     {                                            // RFC 4231 case 6: a key longer than the block
         uint8_t big[131];
         memset(big, 0xaa, sizeof big);
-        mb_hmac_sha256(big, sizeof big, "Test Using Larger Than Block-Size Key - Hash Key First", 54, out);
+        sly_hmac_sha256(big, sizeof big, "Test Using Larger Than Block-Size Key - Hash Key First", 54, out);
         CK(eqhex(out, 32, "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"), "RFC 4231 case 6");
     }
-    mb_hkdf_sha256(k, 22, "", 0, out, 42);
+    sly_hkdf_sha256(k, 22, "", 0, out, 42);
     CK(eqhex(out, 42, "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8"), "RFC 5869 case 3");
 
     printf("X25519 (RFC 7748 sections 5.2 and 6.1)\n");
@@ -184,49 +184,49 @@ static void test_crypto_enc(void) {
         uint8_t s[32], u[32];
         unhex(xv[i].k, s);
         unhex(xv[i].u, u);
-        CK(mb_x25519(out, s, u) && eqhex(out, 32, xv[i].r), "X25519 vector %u", i + 1);
+        CK(sly_x25519(out, s, u) && eqhex(out, 32, xv[i].r), "X25519 vector %u", i + 1);
     }
     {
         uint8_t kk[32] = { 9 }, uu[32] = { 9 }, r[32];
         for (int i = 1; i <= 1000; i++) {
-            mb_x25519(r, kk, uu);
+            sly_x25519(r, kk, uu);
             memcpy(uu, kk, 32);
             memcpy(kk, r, 32);
             if (i == 1) CK(eqhex(kk, 32, "422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079"), "X25519 iterated once");
         }
         CK(eqhex(kk, 32, "684cf59ba83309552800ef566f2f4d3c1c3887c49360e3875f2eb94d99532c51"), "X25519 iterated 1000 times");
         uint8_t zero_u[32] = { 0 }, one_u[32] = { 1 };
-        CK(!mb_x25519(r, kk, zero_u), "X25519: u = 0 (low order) gives no shared secret");
-        CK(!mb_x25519(r, kk, one_u), "X25519: u = 1 (low order) gives no shared secret");
+        CK(!sly_x25519(r, kk, zero_u), "X25519: u = 0 (low order) gives no shared secret");
+        CK(!sly_x25519(r, kk, one_u), "X25519: u = 1 (low order) gives no shared secret");
     }
 
     printf("Envelopes (imgtool and tests/gen_enc.py)\n");
     for (unsigned i = 0; i < sizeof enc_vec / sizeof enc_vec[0]; i++) {
         const enc_vec_t* v = &enc_vec[i];
-        CK(mb_enc_unwrap(&a, v->env, v->env_len, enc_priv) == MB_OK, "%s: unwraps", v->name);
+        CK(sly_enc_unwrap(&a, v->env, v->env_len, enc_priv) == SLY_OK, "%s: unwraps", v->name);
         static uint8_t buf[ENC_BODY_MAX];
         memcpy(buf, v->body, v->body_len);
         static const uint8_t zn[16];
-        mb_aes_ctr(&a, zn, 0, buf, v->body_len);
-        mb_sha256_t sh;
+        sly_aes_ctr(&a, zn, 0, buf, v->body_len);
+        sly_sha256_t sh;
         uint8_t d[32];
-        mb_sha256_init(&sh);
-        mb_sha256_update(&sh, buf, v->body_len);
-        mb_sha256_final(&sh, d);
+        sly_sha256_init(&sh);
+        sly_sha256_update(&sh, buf, v->body_len);
+        sly_sha256_final(&sh, d);
         CK(!memcmp(d, v->plain_sha, 32), "%s: decrypts to the plaintext", v->name);
-        CK(mb_enc_unwrap(&a, v->env, v->env_len, enc_other_priv) == MB_E_SIGNATURE, "%s: another device's key is refused", v->name);
-        uint8_t env[MB_ENC_ENV_MAX];
+        CK(sly_enc_unwrap(&a, v->env, v->env_len, enc_other_priv) == SLY_E_SIGNATURE, "%s: another device's key is refused", v->name);
+        uint8_t env[SLY_ENC_ENV_MAX];
         for (size_t at = 4; at < v->env_len; at += 7) {             // any flipped byte: refused
             memcpy(env, v->env, v->env_len);
             env[at] ^= 0x20;
-            CK(mb_enc_unwrap(&a, env, v->env_len, enc_priv) != MB_OK, "%s: byte %u flipped is refused", v->name, (unsigned)at);
+            CK(sly_enc_unwrap(&a, env, v->env_len, enc_priv) != SLY_OK, "%s: byte %u flipped is refused", v->name, (unsigned)at);
         }
         memcpy(env, v->env, v->env_len);
         env[0] = 0x32;
-        CK(mb_enc_unwrap(&a, env, v->env_len, enc_priv) == MB_E_CORRUPT, "%s: another TLV type is not an envelope", v->name);
-        CK(mb_enc_unwrap(&a, v->env, v->env_len - 1, enc_priv) == MB_E_CORRUPT, "%s: short is not an envelope", v->name);
+        CK(sly_enc_unwrap(&a, env, v->env_len, enc_priv) == SLY_E_CORRUPT, "%s: another TLV type is not an envelope", v->name);
+        CK(sly_enc_unwrap(&a, v->env, v->env_len - 1, enc_priv) == SLY_E_CORRUPT, "%s: short is not an envelope", v->name);
     }
-    mb_aes_clear(&a);
+    sly_aes_clear(&a);
 }
 #endif
 
@@ -239,12 +239,12 @@ void test_crypto(void) {
           "8e959b75dae313da8cf4f72814fc143f8f7779c6eb9f7fa17299aeadb6889018501d289e4900f7e4331b99dec4b5433ac7d329eeb6dd26545e96e55b874be909" },
     };
     for (unsigned i = 0; i < 3; i++) {
-        mb_sha512_t c;
+        sly_sha512_t c;
         uint8_t d[64];
         char h[129];
-        mb_sha512_init(&c);
-        mb_sha512_update(&c, s[i].m, strlen(s[i].m));
-        mb_sha512_final(&c, d);
+        sly_sha512_init(&c);
+        sly_sha512_update(&c, s[i].m, strlen(s[i].m));
+        sly_sha512_final(&c, d);
         tohex(d, 64, h);
         CK(!strcmp(h, s[i].h), "sha512(\"%.10s...\") = %.32s...", s[i].m, h);
     }
@@ -264,27 +264,27 @@ void test_crypto(void) {
         unhex(v[i].sig, sig);
         size_t mlen = strlen(v[i].m) / 2;
         unhex(v[i].m, m);
-        CK(mb_ed25519_verify(sig, m, mlen, pk), "vector %u verifies", i + 1);
+        CK(sly_ed25519_verify(sig, m, mlen, pk), "vector %u verifies", i + 1);
         // every class of tampering must fail
         uint8_t bad[64];
         memcpy(bad, sig, 64); bad[5] ^= 1;
-        CK(!mb_ed25519_verify(bad, m, mlen, pk), "vector %u: R bit flipped", i + 1);
+        CK(!sly_ed25519_verify(bad, m, mlen, pk), "vector %u: R bit flipped", i + 1);
         memcpy(bad, sig, 64); bad[40] ^= 0x10;
-        CK(!mb_ed25519_verify(bad, m, mlen, pk), "vector %u: S bit flipped", i + 1);
+        CK(!sly_ed25519_verify(bad, m, mlen, pk), "vector %u: S bit flipped", i + 1);
         uint8_t m2[8];
         memcpy(m2, m, sizeof(m2));
         m2[0] ^= 1;
-        CK(!mb_ed25519_verify(sig, m2, mlen ? mlen : 1, pk), "vector %u: message changed", i + 1);
+        CK(!sly_ed25519_verify(sig, m2, mlen ? mlen : 1, pk), "vector %u: message changed", i + 1);
         uint8_t pk2[32];
         memcpy(pk2, pk, 32); pk2[3] ^= 4;
-        CK(!mb_ed25519_verify(sig, m, mlen, pk2), "vector %u: key changed", i + 1);
+        CK(!sly_ed25519_verify(sig, m, mlen, pk2), "vector %u: key changed", i + 1);
         // S + L is the same point but a second encoding: must be refused
         static const uint8_t L[32] = { 0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14,
                                        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10 };
         memcpy(bad, sig, 64);
         unsigned carry = 0;
         for (int k = 0; k < 32; k++) { unsigned t = bad[32 + k] + L[k] + carry; bad[32 + k] = (uint8_t)t; carry = t >> 8; }
-        CK(!mb_ed25519_verify(bad, m, mlen, pk), "vector %u: S + L (malleable) refused", i + 1);
+        CK(!sly_ed25519_verify(bad, m, mlen, pk), "vector %u: S + L (malleable) refused", i + 1);
     }
 
     // Wycheproof: every "valid" vector verifies, every "invalid" one doesn't.
@@ -296,25 +296,25 @@ void test_crypto(void) {
     unsigned acc_yes = 0, acc_no = 0;
     for (unsigned i = 0; i < sizeof wp_ed25519 / sizeof wp_ed25519[0]; i++) {
         const wp_vector_t* t = &wp_ed25519[i];
-        bool ok = t->sig_len == 64 && mb_ed25519_verify((const uint8_t*)t->sig, t->msg, t->msg_len, (const uint8_t*)t->pub);
+        bool ok = t->sig_len == 64 && sly_ed25519_verify((const uint8_t*)t->sig, t->msg, t->msg_len, (const uint8_t*)t->pub);
         if (t->result == 2) { ok ? acc_yes++ : acc_no++; continue; }
         CK(ok == (t->result == 1), "Wycheproof tcId %d: expected %s, got %s", t->id, t->result ? "valid" : "invalid",
            ok ? "accepted" : "refused");
     }
     printf("  'acceptable' vectors: %u accepted, %u refused\n", acc_yes, acc_no);
 
-#if MB_FEAT_ECDSA
+#if CONFIG_ECDSA
     // ECDSA P-256 (micro-ecc) against Wycheproof's P1363 vectors (raw r || s).
     // The verifier takes a digest: hash the message here, as the image code does.
     printf("ECDSA P-256 (Wycheproof, %u vectors)\n", (unsigned)(sizeof wp_p256 / sizeof wp_p256[0]));
     for (unsigned i = 0; i < sizeof wp_p256 / sizeof wp_p256[0]; i++) {
         const wp_vector_t* t = &wp_p256[i];
         uint8_t d[32];
-        mb_sha256_t s;
-        mb_sha256_init(&s);
-        mb_sha256_update(&s, t->msg, t->msg_len);
-        mb_sha256_final(&s, d);
-        bool ok = t->sig_len == 64 && mb_ecdsa_p256_verify((const uint8_t*)t->sig, d, (const uint8_t*)t->pub);
+        sly_sha256_t s;
+        sly_sha256_init(&s);
+        sly_sha256_update(&s, t->msg, t->msg_len);
+        sly_sha256_final(&s, d);
+        bool ok = t->sig_len == 64 && sly_ecdsa_p256_verify((const uint8_t*)t->sig, d, (const uint8_t*)t->pub);
         // Known: micro-ecc refuses two *valid* signatures built so that its
         // Shamir double-multiplication passes through the point at infinity
         // (tcId 60) or hits an extreme k / s^-1 (tcId 210). A false reject is
@@ -328,10 +328,10 @@ void test_crypto(void) {
            ok ? "accepted" : "refused");
     }
 #endif
-#if MB_FEAT_ENC
+#if CONFIG_ENCRYPTED_IMAGES
     test_crypto_enc();
 #endif
-#if MB_FEAT_LMS
+#if CONFIG_LMS
     test_crypto_lms();
 #endif
 }

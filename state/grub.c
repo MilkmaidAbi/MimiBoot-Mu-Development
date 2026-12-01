@@ -3,9 +3,9 @@
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
-#if !MB_FEAT_GRUB
+#if !CONFIG_GRUB
 /* 0: not GRUB syntax, the caller parses the text as the plain format */
-int mb_grub_translate(const char *text, size_t len, char *out, size_t cap, char *err, size_t errcap) {
+int sly_grub_translate(const char *text, size_t len, char *out, size_t cap, char *err, size_t errcap) {
     (void)text; (void)len; (void)out; (void)cap; (void)err; (void)errcap;
     return 0;
 }
@@ -21,7 +21,7 @@ static char *trim(char *s) {
 static int error(char *e, size_t n, int line, const char *why) {
     if (e && n)
         snprintf(e, n, "line %d: %s", line, why);
-    return MB_E_BADARG;
+    return SLY_E_BADARG;
 }
 static bool id_ok(const char *s) {
     size_t n = strlen(s);
@@ -42,9 +42,9 @@ static bool append(char *out, size_t cap, size_t *at, const char *s) {
     out[*at] = 0;
     return true;
 }
-int mb_grub_translate(const char *text, size_t len, char *out, size_t cap, char *err, size_t errcap) {
-    if (!text || !out || !cap || len > MB_CFG_MAX)
-        return MB_E_BADARG;
+int sly_grub_translate(const char *text, size_t len, char *out, size_t cap, char *err, size_t errcap) {
+    if (!text || !out || !cap || len > SLY_CFG_MAX)
+        return SLY_E_BADARG;
     bool grub = false;
     for (size_t i = 0; i < len;) {
         size_t a = i;
@@ -93,7 +93,7 @@ int mb_grub_translate(const char *text, size_t len, char *out, size_t cap, char 
             char name[32];
             snprintf(name, sizeof name, "entry %s", s);
             if (!append(out, cap, &at, name))
-                return MB_E_NOSPACE;
+                return SLY_E_NOSPACE;
             split = trim(split);
             if (*split++ != '"')
                 return error(err, errcap, line, "title must be quoted");
@@ -121,7 +121,7 @@ int mb_grub_translate(const char *text, size_t len, char *out, size_t cap, char 
             char row[80];
             snprintf(row, sizeof row, "title %s", title);
             if (!append(out, cap, &at, row))
-                return MB_E_NOSPACE;
+                return SLY_E_NOSPACE;
             in = true;
         } else if (!strcmp(s, "}")) {
             if (!in)
@@ -144,7 +144,7 @@ int mb_grub_translate(const char *text, size_t len, char *out, size_t cap, char 
                 return error(err, errcap, line, "setting too long");
             snprintf(row, sizeof row, "%s %s", key, value);
             if (!append(out, cap, &at, row))
-                return MB_E_NOSPACE;
+                return SLY_E_NOSPACE;
         } else {
             if (!in)
                 return error(err, errcap, line, "entry directive outside a block");
@@ -156,7 +156,7 @@ int mb_grub_translate(const char *text, size_t len, char *out, size_t cap, char 
             if (!known)
                 return error(err, errcap, line, "unknown entry directive");
             if (!append(out, cap, &at, s))
-                return MB_E_NOSPACE;
+                return SLY_E_NOSPACE;
         }
     }
     if (in)
@@ -164,4 +164,4 @@ int mb_grub_translate(const char *text, size_t len, char *out, size_t cap, char 
     return 1;
 }
 
-#endif /* MB_FEAT_GRUB */
+#endif /* CONFIG_GRUB */

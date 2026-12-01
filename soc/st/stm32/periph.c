@@ -16,39 +16,39 @@
 #define CSR_WWDGRSTF  (1u << 30)
 
 uint32_t mcu_reset_flags_take(void) {
-    uint32_t csr = REG32(MB_RCC_BASE + MB_RCC_CSR_OFF);
-    REG32(MB_RCC_BASE + MB_RCC_CSR_OFF) |= 1u << MB_RCC_RMVF_BIT;
-    if (csr & (CSR_IWDGRSTF | CSR_WWDGRSTF)) return MB_RESET_WATCHDOG;
-    if (csr & CSR_SFTRSTF) return MB_RESET_SOFT;
-    return MB_RESET_POWER;
+    uint32_t csr = REG32(SLY_RCC_BASE + SLY_RCC_CSR_OFF);
+    REG32(SLY_RCC_BASE + SLY_RCC_CSR_OFF) |= 1u << SLY_RCC_RMVF_BIT;
+    if (csr & (CSR_IWDGRSTF | CSR_WWDGRSTF)) return SLY_RESET_WATCHDOG;
+    if (csr & CSR_SFTRSTF) return SLY_RESET_SOFT;
+    return SLY_RESET_POWER;
 }
 
 /* ---- clock ------------------------------------------------------------------ */
 void mcu_init(void) {
-#if MB_CLOCK_L4_HSI16
-    REG32(MB_RCC_BASE + 0x00) |= 1u << 8;                               // HSION
-    for (uint32_t n = 0; !(REG32(MB_RCC_BASE + 0x00) & (1u << 10)) && n < 1000000u; n++) {}   // HSIRDY
-    REG32(MB_RCC_BASE + 0x08) = (REG32(MB_RCC_BASE + 0x08) & ~3u) | 1u; // SW = HSI16
-    for (uint32_t n = 0; ((REG32(MB_RCC_BASE + 0x08) >> 2) & 3u) != 1u && n < 1000000u; n++) {}
+#if SLY_CLOCK_L4_HSI16
+    REG32(SLY_RCC_BASE + 0x00) |= 1u << 8;                               // HSION
+    for (uint32_t n = 0; !(REG32(SLY_RCC_BASE + 0x00) & (1u << 10)) && n < 1000000u; n++) {}   // HSIRDY
+    REG32(SLY_RCC_BASE + 0x08) = (REG32(SLY_RCC_BASE + 0x08) & ~3u) | 1u; // SW = HSI16
+    for (uint32_t n = 0; ((REG32(SLY_RCC_BASE + 0x08) >> 2) & 3u) != 1u && n < 1000000u; n++) {}
 #endif
 }
 
 void mcu_restore(void) {
-#if MB_CLOCK_L4_HSI16
-    REG32(MB_RCC_BASE + 0x08) &= ~3u;                                   // SW = MSI (reset value)
-    for (uint32_t n = 0; ((REG32(MB_RCC_BASE + 0x08) >> 2) & 3u) != 0u && n < 1000000u; n++) {}
+#if SLY_CLOCK_L4_HSI16
+    REG32(SLY_RCC_BASE + 0x08) &= ~3u;                                   // SW = MSI (reset value)
+    for (uint32_t n = 0; ((REG32(SLY_RCC_BASE + 0x08) >> 2) & 3u) != 0u && n < 1000000u; n++) {}
 #endif
 }
 
 /* ---- GPIO ---------------------------------------------------------------------- */
-#define GPIO(port)  (MB_GPIO_BASE + (uint32_t)(port) * MB_GPIO_STRIDE)
+#define GPIO(port)  (SLY_GPIO_BASE + (uint32_t)(port) * SLY_GPIO_STRIDE)
 enum { PIN_AF_OUT, PIN_IN_PULLUP, PIN_IN_PULLDOWN, PIN_OUT, PIN_ANALOG_RESET };
 
 static void pin_mode(int port, int pin, int mode, int af) {
-    REG32(MB_RCC_BASE + MB_GPIO_RCC_OFF) |= 1u << (MB_GPIO_RCC_BIT0 + port);
-    (void)REG32(MB_RCC_BASE + MB_GPIO_RCC_OFF);                         // let the clock settle
+    REG32(SLY_RCC_BASE + SLY_GPIO_RCC_OFF) |= 1u << (SLY_GPIO_RCC_BIT0 + port);
+    (void)REG32(SLY_RCC_BASE + SLY_GPIO_RCC_OFF);                         // let the clock settle
     uint32_t g = GPIO(port);
-#if MB_GPIO_KIND == MB_GPIO_F1
+#if SLY_GPIO_KIND == SLY_GPIO_F1
     (void)af;
     static const uint8_t nib[] = { 0xA, 0x8, 0x8, 0x2, 0x4 };           // AF push-pull 2 MHz, in pull, in pull, out 2 MHz, floating (reset)
     uint32_t reg = g + (pin < 8 ? 0x00 : 0x04), sh = (uint32_t)(pin & 7) * 4;
@@ -70,49 +70,49 @@ static void pin_mode(int port, int pin, int mode, int af) {
 }
 
 __attribute__((unused)) static void pin_write(int port, int pin, bool high) {
-    uint32_t bsrr = GPIO(port) + (MB_GPIO_KIND == MB_GPIO_F1 ? 0x10 : 0x18);
+    uint32_t bsrr = GPIO(port) + (SLY_GPIO_KIND == SLY_GPIO_F1 ? 0x10 : 0x18);
     REG32(bsrr) = high ? 1u << pin : 1u << (pin + 16);
 }
 
 __attribute__((unused)) static bool pin_read(int port, int pin) {
-    uint32_t idr = GPIO(port) + (MB_GPIO_KIND == MB_GPIO_F1 ? 0x08 : 0x10);
+    uint32_t idr = GPIO(port) + (SLY_GPIO_KIND == SLY_GPIO_F1 ? 0x08 : 0x10);
     return (REG32(idr) >> pin) & 1u;
 }
 
 void mcu_led(bool on) {
-#ifdef MB_LED_PORT
+#ifdef SLY_LED_PORT
     static bool ready;
-    if (!ready) { pin_mode(MB_LED_PORT, MB_LED_PIN, PIN_OUT, 0); ready = true; }
-    pin_write(MB_LED_PORT, MB_LED_PIN, on == (MB_LED_ACTIVE_HIGH != 0));
+    if (!ready) { pin_mode(SLY_LED_PORT, SLY_LED_PIN, PIN_OUT, 0); ready = true; }
+    pin_write(SLY_LED_PORT, SLY_LED_PIN, on == (SLY_LED_ACTIVE_HIGH != 0));
 #else
     (void)on;
 #endif
 }
 
 bool mcu_button(void) {
-#ifdef MB_BUTTON_PORT
-    pin_mode(MB_BUTTON_PORT, MB_BUTTON_PIN, MB_BUTTON_ACTIVE_HIGH ? PIN_IN_PULLDOWN : PIN_IN_PULLUP, 0);
+#ifdef SLY_BUTTON_PORT
+    pin_mode(SLY_BUTTON_PORT, SLY_BUTTON_PIN, SLY_BUTTON_ACTIVE_HIGH ? PIN_IN_PULLDOWN : PIN_IN_PULLUP, 0);
     for (volatile int i = 0; i < 2000; i++) {}
-    bool level = pin_read(MB_BUTTON_PORT, MB_BUTTON_PIN);
-    return level == (MB_BUTTON_ACTIVE_HIGH != 0);
+    bool level = pin_read(SLY_BUTTON_PORT, SLY_BUTTON_PIN);
+    return level == (SLY_BUTTON_ACTIVE_HIGH != 0);
 #else
     return false;
 #endif
 }
 
 void mcu_pins_release(void) {
-#ifdef MB_LED_PORT
+#ifdef SLY_LED_PORT
     mcu_led(false);
-    pin_mode(MB_LED_PORT, MB_LED_PIN, PIN_ANALOG_RESET, 0);
+    pin_mode(SLY_LED_PORT, SLY_LED_PIN, PIN_ANALOG_RESET, 0);
 #endif
-#ifdef MB_BUTTON_PORT
-    pin_mode(MB_BUTTON_PORT, MB_BUTTON_PIN, PIN_ANALOG_RESET, 0);
+#ifdef SLY_BUTTON_PORT
+    pin_mode(SLY_BUTTON_PORT, SLY_BUTTON_PIN, PIN_ANALOG_RESET, 0);
 #endif
 }
 
 /* ---- UART ---------------------------------------------------------------------- */
-#define U MB_UART_BASE
-#if MB_UART_KIND == MB_UART_LEGACY
+#define U SLY_UART_BASE
+#if SLY_UART_KIND == SLY_UART_LEGACY
 #define U_SR    (U + 0x00)
 #define U_RDR   (U + 0x04)
 #define U_TDR   (U + 0x04)
@@ -134,24 +134,24 @@ void mcu_pins_release(void) {
 #define SR_TXE  (1u << 7)
 
 void mcu_uart_init(void) {
-    REG32(MB_RCC_BASE + MB_UART_RCC_OFF) |= 1u << MB_UART_RCC_BIT;
-    (void)REG32(MB_RCC_BASE + MB_UART_RCC_OFF);
-    pin_mode(MB_UART_TX_PORT, MB_UART_TX_PIN, PIN_AF_OUT, MB_UART_AF);
-#ifndef MB_UART_RX_AF
-#define MB_UART_RX_AF MB_UART_AF
+    REG32(SLY_RCC_BASE + SLY_UART_RCC_OFF) |= 1u << SLY_UART_RCC_BIT;
+    (void)REG32(SLY_RCC_BASE + SLY_UART_RCC_OFF);
+    pin_mode(SLY_UART_TX_PORT, SLY_UART_TX_PIN, PIN_AF_OUT, SLY_UART_AF);
+#ifndef SLY_UART_RX_AF
+#define SLY_UART_RX_AF SLY_UART_AF
 #endif
-    pin_mode(MB_UART_RX_PORT, MB_UART_RX_PIN, MB_GPIO_KIND == MB_GPIO_F1 ? PIN_IN_PULLUP : PIN_AF_OUT, MB_UART_RX_AF);
-#if MB_GPIO_KIND != MB_GPIO_F1
+    pin_mode(SLY_UART_RX_PORT, SLY_UART_RX_PIN, SLY_GPIO_KIND == SLY_GPIO_F1 ? PIN_IN_PULLUP : PIN_AF_OUT, SLY_UART_RX_AF);
+#if SLY_GPIO_KIND != SLY_GPIO_F1
     {   // the RX pin is AF mode; pull it up so a floating line doesn't read as data
-        uint32_t g = GPIO(MB_UART_RX_PORT), sh = (uint32_t)MB_UART_RX_PIN * 2;
+        uint32_t g = GPIO(SLY_UART_RX_PORT), sh = (uint32_t)SLY_UART_RX_PIN * 2;
         REG32(g + 0x0C) = (REG32(g + 0x0C) & ~(3u << sh)) | (1u << sh);
     }
 #endif
     REG32(U_CR1) = 0;
-#if MB_UART_KIND == MB_UART_LPUART
-    REG32(U_BRR) = (uint32_t)(((uint64_t)MB_CLOCK_HZ * 256u + MB_UART_BAUD / 2) / MB_UART_BAUD);
+#if SLY_UART_KIND == SLY_UART_LPUART
+    REG32(U_BRR) = (uint32_t)(((uint64_t)SLY_CLOCK_HZ * 256u + CONFIG_BAUD / 2) / CONFIG_BAUD);
 #else
-    REG32(U_BRR) = (MB_CLOCK_HZ + MB_UART_BAUD / 2) / MB_UART_BAUD;
+    REG32(U_BRR) = (SLY_CLOCK_HZ + CONFIG_BAUD / 2) / CONFIG_BAUD;
 #endif
     REG32(U_CR1) = CR1_ON;
 }
@@ -159,15 +159,15 @@ void mcu_uart_init(void) {
 void mcu_uart_deinit(void) {
     for (uint32_t n = 0; !(REG32(U_SR) & SR_TC) && n < 2000000u; n++) {}
     REG32(U_CR1) = 0;
-    REG32(MB_RCC_BASE + MB_UART_RCC_OFF) &= ~(1u << MB_UART_RCC_BIT);
-    pin_mode(MB_UART_TX_PORT, MB_UART_TX_PIN, PIN_ANALOG_RESET, 0);
-    pin_mode(MB_UART_RX_PORT, MB_UART_RX_PIN, PIN_ANALOG_RESET, 0);
+    REG32(SLY_RCC_BASE + SLY_UART_RCC_OFF) &= ~(1u << SLY_UART_RCC_BIT);
+    pin_mode(SLY_UART_TX_PORT, SLY_UART_TX_PIN, PIN_ANALOG_RESET, 0);
+    pin_mode(SLY_UART_RX_PORT, SLY_UART_RX_PIN, PIN_ANALOG_RESET, 0);
 }
 
 int mcu_uart_getc(void) {
     uint32_t sr = REG32(U_SR);
     if (sr & SR_ORE) {
-#if MB_UART_KIND == MB_UART_LEGACY
+#if SLY_UART_KIND == SLY_UART_LEGACY
         (void)REG32(U_RDR);                                 // SR then DR read clears ORE
 #else
         REG32(U_ICR) = SR_ORE;
@@ -187,7 +187,7 @@ void mcu_uart_putc(char c) {
 static bool iwdg_on;
 
 void mcu_wdt_start(uint32_t ms) {
-    uint32_t reload = (uint32_t)(((uint64_t)ms * MB_LSI_HZ) / (256u * 1000u));
+    uint32_t reload = (uint32_t)(((uint64_t)ms * SLY_LSI_HZ) / (256u * 1000u));
     if (reload < 1) reload = 1;
     if (reload > 4095) reload = 4095;
     REG32(IWDG + 0x00) = 0xCCCC;                // start
@@ -202,12 +202,12 @@ void mcu_wdt_start(uint32_t ms) {
 void mcu_wdt_feed(void) { if (iwdg_on) REG32(IWDG + 0x00) = 0xAAAA; }
 void mcu_wdt_disarm(void) { mcu_wdt_feed(); }   // can't stop it: give the most time we can
 
-#if MB_VECTORS == MB_VECTORS_REMAP
+#if SLY_VECTORS == SLY_VECTORS_REMAP
 /* Cortex-M0 (F0): no VTOR. Copy the table to the start of SRAM and map SRAM
- * at 0. The app must keep the first MB_M0_VECTORS*4 bytes of RAM free. */
+ * at 0. The app must keep the first SLY_M0_VECTORS*4 bytes of RAM free. */
 void mcu_remap_vectors(uint32_t vectors) {
-    for (int i = 0; i < MB_M0_VECTORS; i++) REG32(MB_RAM_BASE + 4u * (uint32_t)i) = REG32(vectors + 4u * (uint32_t)i);
-    REG32(MB_RCC_BASE + 0x18) |= 1u;                        // SYSCFGEN
+    for (int i = 0; i < SLY_M0_VECTORS; i++) REG32(SLY_RAM_BASE + 4u * (uint32_t)i) = REG32(vectors + 4u * (uint32_t)i);
+    REG32(SLY_RCC_BASE + 0x18) |= 1u;                        // SYSCFGEN
     REG32(0x40010000u) = (REG32(0x40010000u) & ~3u) | 3u;   // SYSCFG_CFGR1.MEM_MODE = SRAM
 }
 #endif

@@ -18,7 +18,7 @@
 #include "sly/kernel.h"
 #include "sly/soc.h"
 
-#if MB_SAMD_SERIES == 21
+#if SLY_SAMD_SERIES == 21
 #define PORT_BASE       0x41004400u
 #define RCAUSE          0x40000438u     /* PM */
 #define OSC8M           0x40000820u     /* SYSCTRL: PRESC 9:8 */
@@ -50,26 +50,26 @@
 /* ---- reset cause (per reset, nothing to clear) --------------------------------- */
 uint32_t mcu_reset_flags_take(void) {
     uint8_t r = REG8(RCAUSE);
-    if (r & (1u << 5)) return MB_RESET_WATCHDOG;            // WDT
-    if (r & (1u << 6)) return MB_RESET_SOFT;                // SYST (SYSRESETREQ)
-    return MB_RESET_POWER;
+    if (r & (1u << 5)) return SLY_RESET_WATCHDOG;            // WDT
+    if (r & (1u << 6)) return SLY_RESET_SOFT;                // SYST (SYSRESETREQ)
+    return SLY_RESET_POWER;
 }
 
 /* ---- clock ------------------------------------------------------------------------ */
-#if MB_SAMD_SERIES == 21
+#if SLY_SAMD_SERIES == 21
 static uint32_t presc;
 static void gclk_sync(void) { for (uint32_t n = 0; (REG8(GCLK_STATUS) & 0x80u) && n < SPIN; n++) {} }
 #endif
 
 void mcu_init(void) {
-#if MB_SAMD_SERIES == 21
+#if SLY_SAMD_SERIES == 21
     presc = REG32(OSC8M) & (3u << 8);
     REG32(OSC8M) &= ~(3u << 8);                             // OSC8M / 1 = 8 MHz
 #endif
 }
 
 void mcu_restore(void) {
-#if MB_SAMD_SERIES == 21
+#if SLY_SAMD_SERIES == 21
     REG32(OSC8M) = (REG32(OSC8M) & ~(3u << 8)) | presc;     // back to the reset prescaler (/8)
 #endif
 }
@@ -107,38 +107,38 @@ __attribute__((unused)) static void pin_write(int port, int pin, bool high) {
 }
 
 void mcu_led(bool on) {
-#ifdef MB_LED_PORT
-    pin_write(MB_LED_PORT, MB_LED_PIN, on == (MB_LED_ACTIVE_HIGH != 0));
-    REG32(GRP(MB_LED_PORT) + P_DIRSET) = 1u << MB_LED_PIN;
+#ifdef SLY_LED_PORT
+    pin_write(SLY_LED_PORT, SLY_LED_PIN, on == (SLY_LED_ACTIVE_HIGH != 0));
+    REG32(GRP(SLY_LED_PORT) + P_DIRSET) = 1u << SLY_LED_PIN;
 #else
     (void)on;
 #endif
 }
 
 bool mcu_button(void) {
-#ifdef MB_BUTTON_PORT
-    REG32(GRP(MB_BUTTON_PORT) + P_DIRCLR) = 1u << MB_BUTTON_PIN;
-    pin_write(MB_BUTTON_PORT, MB_BUTTON_PIN, !MB_BUTTON_ACTIVE_HIGH);   // OUT picks pull-up / pull-down
-    REG8(GRP(MB_BUTTON_PORT) + P_PINCFG(MB_BUTTON_PIN)) = CFG_INEN | CFG_PULLEN;
+#ifdef SLY_BUTTON_PORT
+    REG32(GRP(SLY_BUTTON_PORT) + P_DIRCLR) = 1u << SLY_BUTTON_PIN;
+    pin_write(SLY_BUTTON_PORT, SLY_BUTTON_PIN, !SLY_BUTTON_ACTIVE_HIGH);   // OUT picks pull-up / pull-down
+    REG8(GRP(SLY_BUTTON_PORT) + P_PINCFG(SLY_BUTTON_PIN)) = CFG_INEN | CFG_PULLEN;
     for (volatile int i = 0; i < 2000; i++) {}
-    bool level = (REG32(GRP(MB_BUTTON_PORT) + P_IN) >> MB_BUTTON_PIN) & 1u;
-    return level == (MB_BUTTON_ACTIVE_HIGH != 0);
+    bool level = (REG32(GRP(SLY_BUTTON_PORT) + P_IN) >> SLY_BUTTON_PIN) & 1u;
+    return level == (SLY_BUTTON_ACTIVE_HIGH != 0);
 #else
     return false;
 #endif
 }
 
 void mcu_pins_release(void) {
-#ifdef MB_LED_PORT
-    pin_reset(MB_LED_PORT, MB_LED_PIN);
+#ifdef SLY_LED_PORT
+    pin_reset(SLY_LED_PORT, SLY_LED_PIN);
 #endif
-#ifdef MB_BUTTON_PORT
-    pin_reset(MB_BUTTON_PORT, MB_BUTTON_PIN);
+#ifdef SLY_BUTTON_PORT
+    pin_reset(SLY_BUTTON_PORT, SLY_BUTTON_PIN);
 #endif
 }
 
 /* ---- SERCOM USART ------------------------------------------------------------------- */
-#define S               MB_SAMD_SERCOM
+#define S               SLY_SAMD_SERCOM
 #define S_CTRLA         (S + 0x00)
 #define S_CTRLB         (S + 0x04)
 #define S_BAUD          (S + 0x0C)
@@ -146,7 +146,7 @@ void mcu_pins_release(void) {
 #define S_STATUS        (S + 0x1A)      /* 16-bit: PERR 0, FERR 1, BUFOVF 2 */
 #define S_SYNCBUSY      (S + 0x1C)      /* SWRST 0, ENABLE 1, CTRLB 2 */
 #define S_DATA          (S + 0x28)
-#define APB_MASK        (APB_BASE + MB_SAMD_SERCOM_APB_OFF)
+#define APB_MASK        (APB_BASE + SLY_SAMD_SERCOM_APB_OFF)
 
 static void s_sync(uint32_t bits) { for (uint32_t n = 0; (REG32(S_SYNCBUSY) & bits) && n < SPIN; n++) {} }
 
@@ -159,48 +159,48 @@ static void sercom_reset(void) {
 }
 
 void mcu_uart_init(void) {
-    REG32(APB_MASK) |= 1u << MB_SAMD_SERCOM_APB_BIT;        // bus clock
-#if MB_SAMD_SERIES == 21
-    REG16(GCLK_CLKCTRL) = (uint16_t)(MB_SAMD_SERCOM_GCLK | (0u << 8) | (1u << 14));   // core clock from GCLK0, CLKEN
+    REG32(APB_MASK) |= 1u << SLY_SAMD_SERCOM_APB_BIT;        // bus clock
+#if SLY_SAMD_SERIES == 21
+    REG16(GCLK_CLKCTRL) = (uint16_t)(SLY_SAMD_SERCOM_GCLK | (0u << 8) | (1u << 14));   // core clock from GCLK0, CLKEN
     gclk_sync();
 #else
-    REG32(GCLK_PCHCTRL(MB_SAMD_SERCOM_GCLK)) = 0u | (1u << 6);                         // GCLK0, CHEN
-    for (uint32_t n = 0; !(REG32(GCLK_PCHCTRL(MB_SAMD_SERCOM_GCLK)) & (1u << 6)) && n < SPIN; n++) {}
+    REG32(GCLK_PCHCTRL(SLY_SAMD_SERCOM_GCLK)) = 0u | (1u << 6);                         // GCLK0, CHEN
+    for (uint32_t n = 0; !(REG32(GCLK_PCHCTRL(SLY_SAMD_SERCOM_GCLK)) & (1u << 6)) && n < SPIN; n++) {}
 #endif
     sercom_reset();
     REG32(S_CTRLA) = (1u << 30)                             // LSB first
-                   | ((uint32_t)MB_SAMD_RXPO << 20) | ((uint32_t)MB_SAMD_TXPO << 16)
+                   | ((uint32_t)SLY_SAMD_RXPO << 20) | ((uint32_t)SLY_SAMD_TXPO << 16)
                    | (1u << 2);                             // USART, internal clock, 16x arithmetic
     REG32(S_CTRLB) = (1u << 16) | (1u << 17);               // TXEN, RXEN, 8 bits
     s_sync(4u);
-    REG16(S_BAUD) = (uint16_t)MB_SAMD_BAUD;
+    REG16(S_BAUD) = (uint16_t)SLY_SAMD_BAUD;
     REG32(S_CTRLA) |= 2u;                                   // ENABLE
     s_sync(2u);
-    pin_mux(MB_UART_TX_PORT, MB_UART_TX_PIN, MB_SAMD_MUX, CFG_PMUXEN);
-    pin_write(MB_UART_RX_PORT, MB_UART_RX_PIN, true);       // pull-up on RX: a floating line isn't data
-    pin_mux(MB_UART_RX_PORT, MB_UART_RX_PIN, MB_SAMD_MUX, CFG_PMUXEN | CFG_PULLEN);
+    pin_mux(SLY_UART_TX_PORT, SLY_UART_TX_PIN, SLY_SAMD_MUX, CFG_PMUXEN);
+    pin_write(SLY_UART_RX_PORT, SLY_UART_RX_PIN, true);       // pull-up on RX: a floating line isn't data
+    pin_mux(SLY_UART_RX_PORT, SLY_UART_RX_PIN, SLY_SAMD_MUX, CFG_PMUXEN | CFG_PULLEN);
 }
 
 void mcu_uart_deinit(void) {
     for (uint32_t n = 0; !(REG8(S_INTFLAG) & 1u) && n < SPIN; n++) {}       // DRE
     for (uint32_t n = 0; !(REG8(S_INTFLAG) & 2u) && n < SPIN; n++) {}       // TXC: the last byte is out
-    pin_reset(MB_UART_TX_PORT, MB_UART_TX_PIN);
-    pin_reset(MB_UART_RX_PORT, MB_UART_RX_PIN);
+    pin_reset(SLY_UART_TX_PORT, SLY_UART_TX_PIN);
+    pin_reset(SLY_UART_RX_PORT, SLY_UART_RX_PIN);
     sercom_reset();
-#if MB_SAMD_SERIES == 21
-    REG16(GCLK_CLKCTRL) = (uint16_t)MB_SAMD_SERCOM_GCLK;   // CLKEN = 0
+#if SLY_SAMD_SERIES == 21
+    REG16(GCLK_CLKCTRL) = (uint16_t)SLY_SAMD_SERCOM_GCLK;   // CLKEN = 0
     gclk_sync();
 #else
-    REG32(GCLK_PCHCTRL(MB_SAMD_SERCOM_GCLK)) = 0;
+    REG32(GCLK_PCHCTRL(SLY_SAMD_SERCOM_GCLK)) = 0;
 #endif
-    REG32(APB_MASK) &= ~(1u << MB_SAMD_SERCOM_APB_BIT);
+    REG32(APB_MASK) &= ~(1u << SLY_SAMD_SERCOM_APB_BIT);
 }
 
 int mcu_uart_getc(void) {
     uint16_t st = REG16(S_STATUS);
     if (st & 7u) REG16(S_STATUS) = st & 7u;                 // overflow / framing / parity: clear, carry on
     if (!(REG8(S_INTFLAG) & 4u)) return -1;                 // RXC
-#if MB_SAMD_SERIES == 21
+#if SLY_SAMD_SERIES == 21
     return (int)(REG16(S_DATA) & 0xFFu);
 #else
     return (int)(REG32(S_DATA) & 0xFFu);
@@ -210,7 +210,7 @@ int mcu_uart_getc(void) {
 void mcu_uart_putc(char c) {
     for (uint32_t n = 0; !(REG8(S_INTFLAG) & 1u) && n < SPIN; n++) {}       // DRE
     REG8(S_INTFLAG) = 2u;                                   // clear TXC: deinit waits for this byte
-#if MB_SAMD_SERIES == 21
+#if SLY_SAMD_SERIES == 21
     REG16(S_DATA) = (uint8_t)c;
 #else
     REG32(S_DATA) = (uint8_t)c;
@@ -219,7 +219,7 @@ void mcu_uart_putc(char c) {
 
 /* ---- watchdog -------------------------------------------------------------------------- */
 static void wdt_sync(void) {
-#if MB_SAMD_SERIES == 21
+#if SLY_SAMD_SERIES == 21
     for (uint32_t n = 0; (REG8(WDT_STATUS) & 0x80u) && n < SPIN; n++) {}
 #else
     for (uint32_t n = 0; REG32(WDT_SYNCBUSY) && n < SPIN; n++) {}
@@ -230,7 +230,7 @@ static bool wdt_on(void) { return REG8(WDT_CTRL) & (WDT_ENABLE | WDT_ALWAYSON); 
 
 void mcu_wdt_feed(void) {
     if (!wdt_on()) return;
-#if MB_SAMD_SERIES == 21
+#if SLY_SAMD_SERIES == 21
     if (REG8(WDT_STATUS) & 0x80u) return;                   // a clear is still being synchronised
 #else
     if (REG32(WDT_SYNCBUSY) & (1u << 4)) return;
@@ -240,7 +240,7 @@ void mcu_wdt_feed(void) {
 
 void mcu_wdt_start(uint32_t ms) {
     if (wdt_on()) { mcu_wdt_feed(); return; }
-#if MB_SAMD_SERIES == 21
+#if SLY_SAMD_SERIES == 21
     REG32(GCLK_GENDIV) = 2u | (4u << 8);                    // generator 2: divide by 2^(4+1) = 32
     REG32(GCLK_GENCTRL) = 2u | (0x03u << 8) | (1u << 16) | (1u << 20);   // OSCULP32K, GENEN, DIVSEL
     gclk_sync();

@@ -1,5 +1,5 @@
 /*
- * MimiBoot - ECDSA P-256 verification (MB_FEAT_ECDSA)
+ * MimiBoot - ECDSA P-256 verification (CONFIG_ECDSA)
  *
  * The arithmetic is micro-ecc v1.2 (third_party/micro-ecc, BSD 2-clause),
  * compiled here with a fixed configuration: portable C, secp256r1 only, no
@@ -10,7 +10,7 @@
  */
 #include "sly/kernel.h"
 
-#if MB_FEAT_ECDSA
+#if CONFIG_ECDSA
 
 #define uECC_PLATFORM                   uECC_arch_other
 #define uECC_WORD_SIZE                  4
@@ -36,14 +36,14 @@
 #pragma GCC diagnostic pop
 #endif
 
-bool mb_ecdsa_p256_verify(const uint8_t sig[64], const uint8_t digest[32], const uint8_t pub[64]) {
+bool sly_ecdsa_p256_verify(const uint8_t sig[64], const uint8_t digest[32], const uint8_t pub[64]) {
     // r and s must be in [1, n-1]: uECC_verify checks that, and that the key is on the curve
     if (!uECC_valid_public_key(pub, uECC_secp256r1())) return false;
     return uECC_verify(pub, digest, 32, sig, uECC_secp256r1()) == 1;
 }
 
 #else
-bool mb_ecdsa_p256_verify(const uint8_t sig[64], const uint8_t digest[32], const uint8_t pub[64]) {
+bool sly_ecdsa_p256_verify(const uint8_t sig[64], const uint8_t digest[32], const uint8_t pub[64]) {
     (void)sig; (void)digest; (void)pub;
     return false;
 }

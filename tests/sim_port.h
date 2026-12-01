@@ -32,7 +32,7 @@ typedef struct {
     bool booted_ram;            /* started from RAM */
     uint8_t booted_arch;        /* the architecture it was started on */
     uint32_t booted_off;
-    mb_image_hdr_t booted_hdr;
+    sly_image_hdr_t booted_hdr;
     uint32_t watchdog_ms;
     // board
     bool button, console;
@@ -53,7 +53,7 @@ typedef struct {
 extern uint8_t sim_flash[SIM_FLASH_SIZE];
 extern uint8_t sim_ram[SIM_RAM_SIZE];
 extern sim_t sim;
-extern mb_port_t sim_port;              /* tests flip require_signature / keys */
+extern sly_port_t sim_port;              /* tests flip require_signature / keys */
 extern const uint8_t sim_test_secret[32], sim_test_public[32];
 
 void sim_reset(void);

@@ -6,13 +6,13 @@
  * samd51j19a.h (third_party/microchip, Apache-2.0); the register layouts are
  * Microchip's own component headers, included unchanged.
  */
-#ifndef MB_SAMD_USB_SAM_H
-#define MB_SAMD_USB_SAM_H
+#ifndef SLY_SAMD_USB_SAM_H
+#define SLY_SAMD_USB_SAM_H
 
 #include <stdint.h>
 
-#ifndef MB_SAMD_SERIES
-#error "MB_SAMD_SERIES (21 or 51) comes from the generated config header"
+#ifndef SLY_SAMD_SERIES
+#error "SLY_SAMD_SERIES (21 or 51) comes from the generated config header"
 #endif
 
 #define _U_(x)  x ## U                 /* literal helpers the component headers use */
@@ -29,7 +29,7 @@ typedef volatile       uint32_t RwReg;
 typedef volatile       uint16_t RwReg16;
 typedef volatile       uint8_t  RwReg8;
 
-#if MB_SAMD_SERIES == 21
+#if SLY_SAMD_SERIES == 21
 typedef enum IRQn {
     NonMaskableInt_IRQn = -14, HardFault_IRQn = -13, SVCall_IRQn = -5, PendSV_IRQn = -2, SysTick_IRQn = -1,
     USB_IRQn = 7,

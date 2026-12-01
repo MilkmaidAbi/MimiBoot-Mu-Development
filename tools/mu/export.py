@@ -41,7 +41,7 @@ def makefile(cfg: Config, recipe: dict) -> str:
     if recipe.get("include"):                                   # AVR: the config header is force-included
         incl = f"-include {recipe['include']} -I. -Iinclude"
     else:
-        incl = f"-DMB_CONFIG_HEADER='\"{recipe['config']}\"' -I. -Iinclude"
+        incl = f"-DSLY_CONFIG_HEADER='\"{recipe['config']}\"' -I. -Iinclude"
     ld = " ".join(recipe["ldflags"]) + (f" -T{recipe['linker']}" if recipe.get("linker") else "")
     srcs = " \\\n       ".join(recipe["sources"])
     deps = recipe["config"] + (f" {recipe['linker']}" if recipe.get("linker") else "")

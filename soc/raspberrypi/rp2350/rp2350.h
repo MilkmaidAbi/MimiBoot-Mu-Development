@@ -7,8 +7,8 @@
 #include "sly/platform.h"
 #include "slyvixen/bootlog.h"
 
-#define MB_RP2350_TARGET "rp2350"
+#define SLY_RP2350_TARGET "rp2350"
 
-extern const mb_port_t mb_rp2350_port;
+extern const sly_port_t sly_rp2350_port;
 
 #endif

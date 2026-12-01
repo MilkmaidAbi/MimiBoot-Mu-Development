@@ -7,7 +7,7 @@ Images
           wrap a pico-sdk build in a MimiBoot image (one 4 KB header sector,
           then the payload byte for byte). From an .elf it takes the load
           address (flash = run in place, SRAM = RAM image), the architecture
-          (Arm / RISC-V) and the `mb_handoff` buffer address, and checks them
+          (Arm / RISC-V) and the `sly_handoff` buffer address, and checks them
           against the payload's own IMAGE_DEF. A .bin is taken as a flash
           image; its arch comes from the IMAGE_DEF.
   info    app.mimg [--pub keys/mimiboot.pub]      show and check an image
@@ -27,7 +27,7 @@ right after power-up, or have the app request the menu)
   loader build/ [--reboot]        two-stage boards: new stage 1 into the copy that isn't running
 
 Talking to a running OS (OTA)
-  ota app.mimg [--slot b]         the OS's `boot recv` command (mb_client_recv): installs into the other slot
+  ota app.mimg [--slot b]         the OS's `boot recv` command (sly_client_recv): installs into the other slot
 
 One step, no buttons
   deploy app.mimg [--slot b]      an OS running? ask it for MimiBoot's flash mode
@@ -47,10 +47,10 @@ import time
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import mb_ed25519 as ed25519  # noqa: E402
-import mb_p256 as p256  # noqa: E402
-import mb_enc as enc  # noqa: E402
-import mb_lms as lms  # noqa: E402
+import sly_ed25519 as ed25519  # noqa: E402
+import sly_p256 as p256  # noqa: E402
+import sly_enc as enc  # noqa: E402
+import sly_lms as lms  # noqa: E402
 
 MAGIC = 0x474D494D
 HDR_VERSION = 2
@@ -64,8 +64,8 @@ F_GOLDEN, F_SIGNED, F_ECDSA, F_STAGE1, F_ENCRYPTED, F_LMS = 0x1, 0x2, 0x4, 0x8, 
 TLV_LMS = 0x4C              # header-sector TLV: an LMS signature (enc.TLV_X25519 = 0x33: a key envelope)
 TLV_AREA = 4096 - 256
 TARGET = "rp2350"
-RECORD_ADDR = 0             # set by read_input(): the image's mb_boot_record buffer
-HANDOFF_SIZE = 0            # set by read_input(): the size of its mb_handoff buffer (160: v1, 320: v2)
+RECORD_ADDR = 0             # set by read_input(): the image's sly_boot_record buffer
+HANDOFF_SIZE = 0            # set by read_input(): the size of its sly_handoff buffer (160: v1, 320: v2)
 XIP_BASE = 0x10000000
 SRAM_BASE, SRAM_END = 0x20000000, 0x20082000
 # offset, size (bytes) - keep in sync with include/slyvixen/layout.h
@@ -88,7 +88,7 @@ UF2_FAMILY_RP2350_ARM_S = 0xE48BFF59
 UF2_FAMILY_RP2350_RISCV = 0xE48BFF5A
 UF2_EXT_RP2_IGNORE_BLOCK = 0x9957E3
 
-# mb_image_hdr_t (include/slyvixen/image.h), everything but hdr_crc
+# sly_image_hdr_t (include/slyvixen/image.h), everything but hdr_crc
 HDR_FMT = "<IHHIIII32sIIIIII32s16sB3sIIIH42s64s"
 HDR_FIELDS = ["magic", "hdr_version", "hdr_size", "flags", "load_type", "payload_offset", "payload_size", "sha256",
               "version", "security_version", "build_time", "load_addr", "entry", "trial_timeout_ms", "name", "target",
@@ -156,7 +156,7 @@ def read_elf(data):
     img = bytearray(b"\xff" * (end - base))
     for a, d in segs:
         img[a - base:a - base + len(d)] = d
-    # symbols, for mb_handoff (address, and in SYM_SIZES its size)
+    # symbols, for sly_handoff (address, and in SYM_SIZES its size)
     syms = {}
     SYM_SIZES.clear()
     for i in range(e_shnum):
@@ -244,12 +244,12 @@ def read_input(path, load_addr=None, target=TARGET):
     if arch is None:
         arch = ARCH_ARM
     global RECORD_ADDR, HANDOFF_SIZE
-    RECORD_ADDR = syms.get("mb_boot_record", 0)            # a MB_BOOT_RECORD_BUFFER, if the image has one
+    RECORD_ADDR = syms.get("sly_boot_record", 0)            # a SLY_BOOT_RECORD_BUFFER, if the image has one
     # how big its handoff buffer is: MimiBoot writes no more than that (an older image: 160)
-    HANDOFF_SIZE = SYM_SIZES.get("mb_handoff", 0) if "mb_handoff" in syms else 0
+    HANDOFF_SIZE = SYM_SIZES.get("sly_handoff", 0) if "sly_handoff" in syms else 0
     if HANDOFF_SIZE and HANDOFF_SIZE < 160:
-        die("mb_handoff is %d bytes: a handoff buffer holds at least 160 (MB_HANDOFF_BUFFER)" % HANDOFF_SIZE)
-    return payload, base, arch, syms.get("mb_handoff", 0), syms.get("__vectors", base)
+        die("sly_handoff is %d bytes: a handoff buffer holds at least 160 (SLY_HANDOFF_BUFFER)" % HANDOFF_SIZE)
+    return payload, base, arch, syms.get("sly_handoff", 0), syms.get("__vectors", base)
 
 
 # ---------------------------------------------------------------------------
@@ -381,7 +381,7 @@ def not_encrypted(h, what):
 
 class Secret:
     """A signing key: Ed25519 (file: 64 hex digits), ECDSA P-256 (file: "p256:" + 64 hex digits)
-    or LMS (a JSON key file from keygen --type lms; raw = mb_lms.PrivateKey, stateful)."""
+    or LMS (a JSON key file from keygen --type lms; raw = sly_lms.PrivateKey, stateful)."""
 
     def __init__(self, kind, raw):
         self.kind, self.raw = kind, raw
@@ -650,8 +650,8 @@ def cmd_keygen(a):
         pub = k.public
         open(base + ".pub", "w").write(pub.hex() + "\n")
         with open(base + "_keys.h", "w") as f:
-            f.write("/* MimiBoot trusted keys: generated by mbtool keygen. Build with -DMB_KEYS_HEADER=... */\n")
-            f.write("#define MB_TRUSTED_LMS_KEY_COUNT 1\n#define MB_TRUSTED_LMS_KEYS { { %s } }\n"
+            f.write("/* MimiBoot trusted keys: generated by mbtool keygen. Build with -DSLY_KEYS_HEADER=... */\n")
+            f.write("#define SLY_TRUSTED_LMS_KEY_COUNT 1\n#define SLY_TRUSTED_LMS_KEYS { { %s } }\n"
                     % ", ".join("0x%02x" % b for b in pub))
         gi = os.path.join(os.path.dirname(base) or ".", ".gitignore")
         lines = open(gi).read().split() if os.path.exists(gi) else []
@@ -685,9 +685,9 @@ def cmd_keygen(a):
         open(base + ".key", "w").write(secret.hex() + "\n")
     open(base + ".pub", "w").write(pub.hex() + "\n")
     with open(base + "_keys.h", "w") as f:
-        f.write("/* MimiBoot trusted keys: generated by mbtool keygen. Build with -DMB_KEYS_HEADER=... */\n")
+        f.write("/* MimiBoot trusted keys: generated by mbtool keygen. Build with -DSLY_KEYS_HEADER=... */\n")
         tag = "P256_" if a.type == "p256" else ""
-        f.write("#define MB_TRUSTED_%sKEY_COUNT 1\n#define MB_TRUSTED_%sKEYS { { %s } }\n"
+        f.write("#define SLY_TRUSTED_%sKEY_COUNT 1\n#define SLY_TRUSTED_%sKEYS { { %s } }\n"
                 % (tag, tag, ", ".join("0x%02x" % b for b in pub)))
     gi = os.path.join(os.path.dirname(base) or ".", ".gitignore")
     lines = open(gi).read().split() if os.path.exists(gi) else []
@@ -782,7 +782,7 @@ def read_until(s, pattern, timeout):
     return buf.decode("utf-8", "replace"), None
 
 
-UNLOCK_KEY = os.environ.get("MB_UNLOCK_KEY")       # set by --unlock-key
+UNLOCK_KEY = os.environ.get("SLY_UNLOCK_KEY")       # set by --unlock-key
 UNLOCK_DOMAIN = b"MimiBoot console unlock v1\0"
 
 
@@ -832,7 +832,7 @@ def unlock(s, key_path):
 
 def to_shell(s):
     """Menu or shell -> shell prompt. Never Enter first: in the menu it boots the selection.
-    With an unlock key (--unlock-key / MB_UNLOCK_KEY) the console is unlocked too."""
+    With an unlock key (--unlock-key / SLY_UNLOCK_KEY) the console is unlocked too."""
     s.write(b"c")
     out, m = read_until(s, PROMPT, 3)
     if not m:
@@ -845,7 +845,7 @@ def to_shell(s):
 
 
 def send_image(s, img, payload, ready_timeout=10):
-    """The mb_recv protocol, after the device has been told to receive.
+    """The sly_recv protocol, after the device has been told to receive.
     (Replies end in 
  on real hardware - pico stdio translates - and in 
  in the simulator.)"""
@@ -1127,7 +1127,7 @@ def main():
     ap = argparse.ArgumentParser(description="MimiBoot host tool", formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
     ap.add_argument("--layout", default="4m", choices=LAYOUTS)
     ap.add_argument("--unlock-key", help="secret key that answers the console's unlock challenge "
-                                         "(CONSOLE_AUTH builds; or set MB_UNLOCK_KEY)")
+                                         "(CONSOLE_AUTH builds; or set SLY_UNLOCK_KEY)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("pack"); p.add_argument("input"); p.add_argument("-o", "--output")
     p.add_argument("--name"); p.add_argument("--version", default="0.0.1"); p.add_argument("--secver", type=int, default=0)

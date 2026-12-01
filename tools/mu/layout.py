@@ -16,7 +16,7 @@ LOG_MIN = 2048          # a log copy: a sector header + records of 256 bytes
 CFG_MIN = 4096          # a config copy: 256-byte header + up to 3840 bytes of text
 SLOT_NAMES = ["a", "b", "g", "c", "d", "e"]
 ROLE_AB, ROLE_GOLDEN, ROLE_AUX, ROLE_STAGE1 = 1, 2, 3, 4
-MAX_SLOTS = 6               # MB_MAX_SLOTS: the boot log has a record per slot
+MAX_SLOTS = 6               # SLY_MAX_SLOTS: the boot log has a record per slot
 
 
 class LayoutError(Exception):

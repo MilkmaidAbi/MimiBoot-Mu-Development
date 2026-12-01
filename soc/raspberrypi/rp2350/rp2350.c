@@ -13,12 +13,12 @@
  *   key     BOOT (QSPI chip select), read from RAM with flash idle
  *   console USB CDC, brought up only when the console is actually needed
  *
- * The same file serves apps (MB_RP2350_CLIENT): flash writes then go through
+ * The same file serves apps (SLY_RP2350_CLIENT): flash writes then go through
  * flash_safe_execute (the other core and IRQs are parked), and self_slot
  * asks the bootrom where the running image really lives.
  */
 #include "soc/raspberrypi/rp2350/rp2350.h"
-#ifdef MB_BOOT_DIAGNOSTICS
+#ifdef SLY_BOOT_DIAGNOSTICS
 #include "sly/kernel.h"
 #endif
 #include "boot/picoboot_constants.h"
@@ -42,40 +42,40 @@
 #if !defined(__riscv)
 #include "hardware/structs/systick.h"
 #endif
-#ifdef MB_RP2350_CLIENT
+#ifdef SLY_RP2350_CLIENT
 #include "pico/flash.h"
 #else
 #include "pico/stdio_usb.h"
 #endif
 
 static uint32_t loader_caps(void) {
-    uint32_t c = MB_CAP_CONTROL | MB_CAP_CONFIG | MB_CAP_RAM | MB_CAP_XIP;
+    uint32_t c = SLY_CAP_CONTROL | SLY_CAP_CONFIG | SLY_CAP_RAM | SLY_CAP_XIP;
     uint32_t flags = otp_hw->critical;
     if (!(flags & OTP_CRITICAL_ARM_DISABLE_BITS))
-        c |= MB_CAP_ARM;
+        c |= SLY_CAP_ARM;
     if (!(flags & (OTP_CRITICAL_RISCV_DISABLE_BITS | OTP_CRITICAL_SECURE_BOOT_ENABLE_BITS)))
-        c |= MB_CAP_RISCV;
-    if ((c & (MB_CAP_ARM | MB_CAP_RISCV)) == (MB_CAP_ARM | MB_CAP_RISCV))
-        c |= MB_CAP_MIXED;
-#ifdef MB_RP2350_UNIVERSAL
-    c |= MB_CAP_ARCH_SWITCH;
+        c |= SLY_CAP_RISCV;
+    if ((c & (SLY_CAP_ARM | SLY_CAP_RISCV)) == (SLY_CAP_ARM | SLY_CAP_RISCV))
+        c |= SLY_CAP_MIXED;
+#ifdef SLY_RP2350_UNIVERSAL
+    c |= SLY_CAP_ARCH_SWITCH;
 #endif
     return c;
 }
-#ifndef MB_RP2350_CLIENT
-static int loader_prepare(mb_topology_t t) {
+#ifndef SLY_RP2350_CLIENT
+static int loader_prepare(sly_topology_t t) {
     uint32_t caps = loader_caps();
 #ifdef __riscv
-    const unsigned primary = MB_ARCH_RISCV;
+    const unsigned primary = SLY_ARCH_RISCV;
 #else
-    const unsigned primary = MB_ARCH_ARM;
+    const unsigned primary = SLY_ARCH_ARM;
 #endif
     if (t.core0 != primary || t.core1 < 1 || t.core1 > 2)
-        return MB_E_UNSUPP;
-    if (t.core1 == MB_ARCH_RISCV && !(caps & MB_CAP_RISCV))
-        return MB_E_UNSUPP;
-    if (t.core1 == MB_ARCH_ARM && !(caps & MB_CAP_ARM))
-        return MB_E_UNSUPP;
+        return SLY_E_UNSUPP;
+    if (t.core1 == SLY_ARCH_RISCV && !(caps & SLY_CAP_RISCV))
+        return SLY_E_UNSUPP;
+    if (t.core1 == SLY_ARCH_ARM && !(caps & SLY_CAP_ARM))
+        return SLY_E_UNSUPP;
     uint32_t key = save_and_disable_interrupts();
     hw_set_bits(&psm_hw->frce_off, PSM_FRCE_OFF_PROC1_BITS);
     uint32_t budget = 1000000;
@@ -83,65 +83,65 @@ static int loader_prepare(mb_topology_t t) {
     }
     if (!budget) {
         restore_interrupts(key);
-        return MB_E_TIMEOUT;
+        return SLY_E_TIMEOUT;
     }
     uint32_t old = otp_hw->archsel;
-    uint32_t desired = (old & ~OTP_ARCHSEL_CORE1_BITS) | (t.core1 == MB_ARCH_RISCV ? OTP_ARCHSEL_CORE1_BITS : 0);
+    uint32_t desired = (old & ~OTP_ARCHSEL_CORE1_BITS) | (t.core1 == SLY_ARCH_RISCV ? OTP_ARCHSEL_CORE1_BITS : 0);
     otp_hw->archsel = desired;
     __dmb();
     hw_clear_bits(&psm_hw->frce_off, PSM_FRCE_OFF_PROC1_BITS);
     budget = 1000000;
-    while (((otp_hw->archsel_status >> 1) & 1) != (t.core1 == MB_ARCH_RISCV) && --budget) {
+    while (((otp_hw->archsel_status >> 1) & 1) != (t.core1 == SLY_ARCH_RISCV) && --budget) {
     }
     restore_interrupts(key);
-    return budget ? MB_OK : MB_E_TIMEOUT;
+    return budget ? SLY_OK : SLY_E_TIMEOUT;
 }
 #endif
-#ifndef MB_RP2350_LAYOUT
+#ifndef SLY_RP2350_LAYOUT
 #if PICO_FLASH_SIZE_BYTES >= (16u << 20)
-#define MB_RP2350_LAYOUT MB_LAYOUT_16M_INIT
+#define SLY_RP2350_LAYOUT SLY_LAYOUT_16M_INIT
 #elif PICO_FLASH_SIZE_BYTES >= (4u << 20)
-#define MB_RP2350_LAYOUT MB_LAYOUT_4M_INIT
+#define SLY_RP2350_LAYOUT SLY_LAYOUT_4M_INIT
 #else
-#define MB_RP2350_LAYOUT MB_LAYOUT_2M_INIT
+#define SLY_RP2350_LAYOUT SLY_LAYOUT_2M_INIT
 #endif
 #endif
 
 #if defined(__riscv)
-#define MY_ARCH MB_ARCH_RISCV
+#define MY_ARCH SLY_ARCH_RISCV
 #else
-#define MY_ARCH MB_ARCH_ARM
+#define MY_ARCH SLY_ARCH_ARM
 #endif
 
 // SRAM a RAM image (or a handoff) may use: everything below MimiBoot's own
-// RAM. The linker script puts MimiBoot at MB_RP2350_LOADER_RAM and up.
+// RAM. The linker script puts MimiBoot at SLY_RP2350_LOADER_RAM and up.
 #define SRAM_BASE_ADDR 0x20000000u
-#ifndef MB_RP2350_LOADER_RAM
-#define MB_RP2350_LOADER_RAM 0x20070000u
+#ifndef SLY_RP2350_LOADER_RAM
+#define SLY_RP2350_LOADER_RAM 0x20070000u
 #endif
 
-static const mb_layout_t layout = MB_RP2350_LAYOUT;
+static const sly_layout_t layout = SLY_RP2350_LAYOUT;
 
 // Trusted keys: from mbtool keygen's header, at build time only
-#ifdef MB_KEYS_HEADER
-#include MB_KEYS_HEADER
+#ifdef SLY_KEYS_HEADER
+#include SLY_KEYS_HEADER
 #endif
-#ifdef MB_TRUSTED_KEY_COUNT
-static const uint8_t trusted[MB_TRUSTED_KEY_COUNT][32] = MB_TRUSTED_KEYS;
-static const mb_keyring_t keyring = {MB_TRUSTED_KEY_COUNT, trusted};
+#ifdef SLY_TRUSTED_KEY_COUNT
+static const uint8_t trusted[SLY_TRUSTED_KEY_COUNT][32] = SLY_TRUSTED_KEYS;
+static const sly_keyring_t keyring = {SLY_TRUSTED_KEY_COUNT, trusted};
 #define KEYRING (&keyring)
 #else
 #define KEYRING NULL
 #endif
-#if MB_FEAT_LMS && defined(MB_TRUSTED_LMS_KEY_COUNT)
-static const uint8_t trusted_lms[MB_TRUSTED_LMS_KEY_COUNT][MB_LMS_PUB_MAX] = MB_TRUSTED_LMS_KEYS;
-static const mb_keyring_lms_t lms_ring = {MB_TRUSTED_LMS_KEY_COUNT, trusted_lms};
+#if CONFIG_LMS && defined(SLY_TRUSTED_LMS_KEY_COUNT)
+static const uint8_t trusted_lms[SLY_TRUSTED_LMS_KEY_COUNT][SLY_LMS_PUB_MAX] = SLY_TRUSTED_LMS_KEYS;
+static const sly_keyring_lms_t lms_ring = {SLY_TRUSTED_LMS_KEY_COUNT, trusted_lms};
 #define LMS_RING (&lms_ring)
 #else
 #define LMS_RING NULL
 #endif
-#ifndef MB_REQUIRE_SIGNATURE
-#define MB_REQUIRE_SIGNATURE 0
+#ifndef CONFIG_REQUIRE_SIGNATURE
+#define CONFIG_REQUIRE_SIGNATURE 0
 #endif
 
 #define FLASH_PHYS(off) ((const void *)(XIP_NOCACHE_NOALLOC_NOTRANSLATE_BASE + (off)))
@@ -155,9 +155,9 @@ static bool writable(uint32_t off, size_t len) {
 
 static int f_read(uint32_t off, void *buf, size_t len) {
     if (!in_flash(off, len))
-        return MB_E_BADARG;
+        return SLY_E_BADARG;
     memcpy(buf, FLASH_PHYS(off), len);
-    return MB_OK;
+    return SLY_OK;
 }
 
 typedef struct {
@@ -205,34 +205,34 @@ static void __no_inline_not_in_flash_func(do_flash_op)(void *arg) {
 }
 
 static int run_flash_op(flash_op_t *op) {
-#ifdef MB_RP2350_CLIENT
+#ifdef SLY_RP2350_CLIENT
     int rc = flash_safe_execute(do_flash_op, op, 1000); // apps: park the other core and IRQs
-    return rc == PICO_OK ? MB_OK : MB_E_IO;
+    return rc == PICO_OK ? SLY_OK : SLY_E_IO;
 #else
     uint32_t s = save_and_disable_interrupts();
     do_flash_op(op);
     restore_interrupts(s);
-    return MB_OK;
+    return SLY_OK;
 #endif
 }
 
 static int f_erase(uint32_t off, size_t len) {
     if (!writable(off, len) || off % FLASH_SECTOR_SIZE || len % FLASH_SECTOR_SIZE)
-        return MB_E_BADARG;
+        return SLY_E_BADARG;
     // a sector at a time: interrupts are off during each, and a multi-MB
     // erase in one go would starve USB long enough for the host to give up
     for (size_t done = 0; done < len; done += FLASH_SECTOR_SIZE) {
         flash_op_t op = {off + (uint32_t)done, NULL, FLASH_SECTOR_SIZE, true};
         int rc = run_flash_op(&op);
-        if (rc != MB_OK)
+        if (rc != SLY_OK)
             return rc;
     }
-    return MB_OK;
+    return SLY_OK;
 }
 
 static int f_program(uint32_t off, const void *buf, size_t len) {
     if (!writable(off, len) || off % FLASH_PAGE_SIZE || len % FLASH_PAGE_SIZE)
-        return MB_E_BADARG;
+        return SLY_E_BADARG;
     // flash_range_program can't read its source from flash while XIP is off
     static uint8_t page[FLASH_PAGE_SIZE];
     const uint8_t *src = buf;
@@ -240,16 +240,16 @@ static int f_program(uint32_t off, const void *buf, size_t len) {
         memcpy(page, src + done, FLASH_PAGE_SIZE);
         flash_op_t op = {off + (uint32_t)done, page, FLASH_PAGE_SIZE, false};
         int rc = run_flash_op(&op);
-        if (rc != MB_OK)
+        if (rc != SLY_OK)
             return rc;
     }
-    return MB_OK;
+    return SLY_OK;
 }
 
 static int sha_hw(const uint8_t *p, uint32_t len, uint8_t out[32]) {
     pico_sha256_state_t st;
     if (pico_sha256_try_start(&st, SHA256_BIG_ENDIAN, true) != PICO_OK)
-        return MB_E_UNSUPP; // busy: software fallback
+        return SLY_E_UNSUPP; // busy: software fallback
     for (uint32_t done = 0; done < len;) {
         uint32_t n = len - done > 0x8000 ? 0x8000 : len - done;
         pico_sha256_update_blocking(&st, p + done, n);
@@ -258,12 +258,12 @@ static int sha_hw(const uint8_t *p, uint32_t len, uint8_t out[32]) {
     sha256_result_t r;
     pico_sha256_finish(&st, &r);
     memcpy(out, r.bytes, 32);
-    return MB_OK;
+    return SLY_OK;
 }
 
 static int f_hash(uint32_t off, uint32_t len, uint8_t out[32]) {
     if (!in_flash(off, len))
-        return MB_E_BADARG;
+        return SLY_E_BADARG;
     return sha_hw(FLASH_PHYS(off), len, out);
 }
 
@@ -273,13 +273,13 @@ static uint32_t f_time(void) { return to_ms_since_boot(get_absolute_time()); }
 
 static uint32_t f_cause(void) {
     if (watchdog_enable_caused_reboot())
-        return MB_RESET_WATCHDOG; // a timeout, not a requested reboot
+        return SLY_RESET_WATCHDOG; // a timeout, not a requested reboot
     if (watchdog_caused_reboot())
-        return MB_RESET_SOFT;
-    return MB_RESET_POWER;
+        return SLY_RESET_SOFT;
+    return SLY_RESET_POWER;
 }
 
-#ifndef MB_RP2350_CLIENT
+#ifndef SLY_RP2350_CLIENT
 
 // ---------------------------------------------------------------------------
 // Bootloader only
@@ -322,43 +322,43 @@ static bool __no_inline_not_in_flash_func(boot_key_now)(void) {
 // The bootrom itself samples BOOT at reset (held = ROM USB loader), so the
 // menu key is "press BOOT just after power-up": the cue pin (the LCD
 // backlight on the Waveshare board, the LED on a Pico 2) lights for the
-// window. Costs MB_RP2350_KEY_WINDOW_MS of boot time; 0 disables it.
-#ifndef MB_RP2350_KEY_WINDOW_MS
-#define MB_RP2350_KEY_WINDOW_MS 600
+// window. Costs SLY_RP2350_KEY_WINDOW_MS of boot time; 0 disables it.
+#ifndef SLY_RP2350_KEY_WINDOW_MS
+#define SLY_RP2350_KEY_WINDOW_MS 600
 #endif
-#ifndef MB_RP2350_CUE_PIN
+#ifndef SLY_RP2350_CUE_PIN
 #ifdef PICO_DEFAULT_LED_PIN
-#define MB_RP2350_CUE_PIN PICO_DEFAULT_LED_PIN
+#define SLY_RP2350_CUE_PIN PICO_DEFAULT_LED_PIN
 #elif defined(WAVESHARE_LCD_BL_PIN)
-#define MB_RP2350_CUE_PIN WAVESHARE_LCD_BL_PIN
+#define SLY_RP2350_CUE_PIN WAVESHARE_LCD_BL_PIN
 #else
-#define MB_RP2350_CUE_PIN -1
+#define SLY_RP2350_CUE_PIN -1
 #endif
 #endif
 
 static bool f_button(void) {
-#ifdef MB_BOOT_DIAGNOSTICS
+#ifdef SLY_BOOT_DIAGNOSTICS
     if (watchdog_enable_caused_reboot()) return true;
-    mb_bcl_t diagnostic_log;mb_bcl_load(&diagnostic_log,&mb_rp2350_port);
-    if(diagnostic_log.cur.request==MB_REQ_NONE)return true;
+    sly_bcl_t diagnostic_log;sly_bcl_load(&diagnostic_log,&sly_rp2350_port);
+    if(diagnostic_log.cur.request==SLY_REQ_NONE)return true;
 #endif
-    if (!MB_RP2350_KEY_WINDOW_MS)
+    if (!SLY_RP2350_KEY_WINDOW_MS)
         return false;
-#if MB_RP2350_CUE_PIN >= 0
-    gpio_init(MB_RP2350_CUE_PIN);
-    gpio_set_dir(MB_RP2350_CUE_PIN, GPIO_OUT);
-    gpio_put(MB_RP2350_CUE_PIN, 1);
+#if SLY_RP2350_CUE_PIN >= 0
+    gpio_init(SLY_RP2350_CUE_PIN);
+    gpio_set_dir(SLY_RP2350_CUE_PIN, GPIO_OUT);
+    gpio_put(SLY_RP2350_CUE_PIN, 1);
 #endif
     bool hit = false;
-    uint32_t end = f_time() + MB_RP2350_KEY_WINDOW_MS;
+    uint32_t end = f_time() + SLY_RP2350_KEY_WINDOW_MS;
     while (!hit && (int32_t)(f_time() - end) < 0) {
         hit = boot_key_now();
         if (!hit)
             sleep_ms(10);
     }
-#if MB_RP2350_CUE_PIN >= 0
-    gpio_put(MB_RP2350_CUE_PIN, 0);
-    gpio_deinit(MB_RP2350_CUE_PIN); // back to how reset left it, for the next image
+#if SLY_RP2350_CUE_PIN >= 0
+    gpio_put(SLY_RP2350_CUE_PIN, 0);
+    gpio_deinit(SLY_RP2350_CUE_PIN); // back to how reset left it, for the next image
 #endif
     return hit;
 }
@@ -370,7 +370,7 @@ static bool f_console_open(uint32_t wait_ms) {
     }
     uint32_t end = f_time() + wait_ms;
     while (!stdio_usb_connected()) {
-#ifdef MB_BOOT_DIAGNOSTICS
+#ifdef SLY_BOOT_DIAGNOSTICS
         watchdog_update();
 #endif
         if ((int32_t)(f_time() - end) > 0)
@@ -382,7 +382,7 @@ static bool f_console_open(uint32_t wait_ms) {
 }
 
 static int f_getc(uint32_t timeout_ms) {
-#ifdef MB_BOOT_DIAGNOSTICS
+#ifdef SLY_BOOT_DIAGNOSTICS
     watchdog_update();
 #endif
     int c = getchar_timeout_us(timeout_ms * 1000u);
@@ -390,7 +390,7 @@ static int f_getc(uint32_t timeout_ms) {
 }
 
 static void f_write(const char *s, size_t n) {
-#ifdef MB_BOOT_DIAGNOSTICS
+#ifdef SLY_BOOT_DIAGNOSTICS
  watchdog_update();
 #endif
  stdio_put_string(s,(int)n,false,true);
@@ -424,33 +424,33 @@ static void quiesce(void) {
 }
 
 static void *f_ram_ptr(uint32_t addr, uint32_t len) {
-    if (addr < SRAM_BASE_ADDR || addr >= MB_RP2350_LOADER_RAM || len > MB_RP2350_LOADER_RAM - addr)
+    if (addr < SRAM_BASE_ADDR || addr >= SLY_RP2350_LOADER_RAM || len > SLY_RP2350_LOADER_RAM - addr)
         return NULL;
     return (void *)(uintptr_t)addr;
 }
 
-static bool f_can_start(const mb_image_hdr_t *h) {
-    if (h->load_type == MB_LOAD_RAM) // either arch: the other one via a switch reboot
-        return (h->arch == MB_ARCH_ARM || h->arch == MB_ARCH_RISCV || h->arch == MB_ARCH_ANY) &&
+static bool f_can_start(const sly_image_hdr_t *h) {
+    if (h->load_type == SLY_LOAD_RAM) // either arch: the other one via a switch reboot
+        return (h->arch == SLY_ARCH_ARM || h->arch == SLY_ARCH_RISCV || h->arch == SLY_ARCH_ANY) &&
                f_ram_ptr(h->load_addr, h->payload_size) != NULL;
     // XIP: chain_image runs it on the current cores. An image for the other
     // cores needs the other half of a universal MimiBoot to start it.
-    if (h->load_type != MB_LOAD_CHAIN)
+    if (h->load_type != SLY_LOAD_CHAIN)
         return false;
-#ifdef MB_RP2350_UNIVERSAL
-    return h->arch == MB_ARCH_ANY || h->arch == MB_ARCH_ARM || h->arch == MB_ARCH_RISCV;
+#ifdef SLY_RP2350_UNIVERSAL
+    return h->arch == SLY_ARCH_ANY || h->arch == SLY_ARCH_ARM || h->arch == SLY_ARCH_RISCV;
 #else
-    return h->arch == MB_ARCH_ANY || h->arch == MY_ARCH;
+    return h->arch == SLY_ARCH_ANY || h->arch == MY_ARCH;
 #endif
 }
 
-#ifdef MB_RP2350_UNIVERSAL
+#ifdef SLY_RP2350_UNIVERSAL
 // Reboot with both cores switched; the bootrom then starts the other half of
 // this (universal) image, which finds the boot request in the log.
 static void f_switch_arch(uint8_t arch) {
     quiesce();
     uint32_t flags = REBOOT2_FLAG_REBOOT_TYPE_NORMAL | REBOOT2_FLAG_NO_RETURN_ON_SUCCESS |
-                     (arch == MB_ARCH_RISCV ? REBOOT2_FLAG_REBOOT_TO_RISCV : REBOOT2_FLAG_REBOOT_TO_ARM);
+                     (arch == SLY_ARCH_RISCV ? REBOOT2_FLAG_REBOOT_TO_RISCV : REBOOT2_FLAG_REBOOT_TO_ARM);
     rom_reboot(flags, 10, 0, 0);
 }
 #define SWITCH_ARCH f_switch_arch
@@ -482,10 +482,10 @@ static int __no_inline_not_in_flash_func(chain_physical)(
   return rc;
 }
 
-static int f_launch(const mb_image_hdr_t *hdr, uint32_t slot_off,
+static int f_launch(const sly_image_hdr_t *hdr, uint32_t slot_off,
                     uint32_t slot_size) {
-  if (hdr->load_type != MB_LOAD_CHAIN)
-    return MB_E_UNSUPP;
+  if (hdr->load_type != SLY_LOAD_CHAIN)
+    return SLY_E_UNSUPP;
   quiesce();
   uint32_t base = XIP_BASE + slot_off + hdr->payload_offset;
   uint32_t size = slot_size - hdr->payload_offset;
@@ -507,14 +507,14 @@ static int f_launch(const mb_image_hdr_t *hdr, uint32_t slot_off,
   return rc;
 }
 
-static int f_launch_ram(const mb_image_hdr_t *hdr) {
+static int f_launch_ram(const sly_image_hdr_t *hdr) {
   if (!f_ram_ptr(hdr->load_addr, hdr->payload_size))
-    return MB_E_REFUSED;
+    return SLY_E_REFUSED;
   /* REBOOT_TO_* selects core 0. A homogeneous RAM image for the other ISA
    * also needs core 1 selected while that socket is held in reset. Mixed
    * profiles already switch loader ISA and prepare their explicit pair. */
-  if (hdr->arch != MB_ARCH_ANY && hdr->arch != MY_ARCH) {
-    mb_topology_t pair = {MY_ARCH, hdr->arch, 0};
+  if (hdr->arch != SLY_ARCH_ANY && hdr->arch != MY_ARCH) {
+    sly_topology_t pair = {MY_ARCH, hdr->arch, 0};
     int prepared = loader_prepare(pair);
     if (prepared)
       return prepared;
@@ -524,17 +524,17 @@ static int f_launch_ram(const mb_image_hdr_t *hdr) {
    * NOLOAD handoff commonly follows the file-backed bytes; include it too. */
   if (hdr->handoff_addr) {
     if (hdr->handoff_addr < hdr->load_addr ||
-        !f_ram_ptr(hdr->handoff_addr, mb_handoff_size(hdr)))
-      return MB_E_REFUSED;
+        !f_ram_ptr(hdr->handoff_addr, sly_handoff_size(hdr)))
+      return SLY_E_REFUSED;
     uint32_t handoff_end =
-        hdr->handoff_addr - hdr->load_addr + mb_handoff_size(hdr);
+        hdr->handoff_addr - hdr->load_addr + sly_handoff_size(hdr);
     if (handoff_end > size)
       size = (handoff_end + 3u) & ~3u;
   }
   quiesce();
   int rc;
-  if ((hdr->arch == MB_ARCH_ANY || hdr->arch == MY_ARCH) &&
-      MY_ARCH != MB_ARCH_RISCV) {
+  if ((hdr->arch == SLY_ARCH_ANY || hdr->arch == MY_ARCH) &&
+      MY_ARCH != SLY_ARCH_RISCV) {
     rc = rom_chain_image(chain_workarea, sizeof(chain_workarea), hdr->load_addr,
                          size);
   } else {
@@ -542,7 +542,7 @@ static int f_launch_ram(const mb_image_hdr_t *hdr) {
     // look for the image in SRAM. The trial attempt is already recorded.
     uint32_t flags = REBOOT2_FLAG_REBOOT_TYPE_RAM_IMAGE |
                      REBOOT2_FLAG_NO_RETURN_ON_SUCCESS |
-                     (hdr->arch == MB_ARCH_RISCV ? REBOOT2_FLAG_REBOOT_TO_RISCV
+                     (hdr->arch == SLY_ARCH_RISCV ? REBOOT2_FLAG_REBOOT_TO_RISCV
                                                  : REBOOT2_FLAG_REBOOT_TO_ARM);
     rc = rom_reboot(flags, 10, hdr->load_addr, size);
   }
@@ -570,20 +570,20 @@ static void f_rom(void) {
 
 static const char *f_reason(void) {
     uint32_t c = f_cause();
-    return c & MB_RESET_WATCHDOG ? "watchdog reset" : c & MB_RESET_SOFT ? "reboot" : "power-on / reset";
+    return c & SLY_RESET_WATCHDOG ? "watchdog reset" : c & SLY_RESET_SOFT ? "reboot" : "power-on / reset";
 }
 
-const mb_port_t mb_rp2350_port = {
+const sly_port_t sly_rp2350_port = {
     .capabilities = loader_caps,
-#ifndef MB_RP2350_CLIENT
+#ifndef SLY_RP2350_CLIENT
     .prepare_topology = loader_prepare,
 #endif
     .name = "rp2350",
-    .target = MB_RP2350_TARGET,
+    .target = SLY_RP2350_TARGET,
     .layout = &layout,
     .arch = MY_ARCH,
     .keys = KEYRING, .lms_keys = LMS_RING,
-    .require_signature = MB_REQUIRE_SIGNATURE,
+    .require_signature = CONFIG_REQUIRE_SIGNATURE,
     .flash_read = f_read,
     .flash_erase = f_erase,
     .flash_program = f_program,
@@ -617,13 +617,13 @@ static int f_self(void) {
     // where does 0x10000000 really come from? (the bootrom set up the mapping)
     intptr_t storage = rom_flash_runtime_to_storage_addr(XIP_BASE);
     if (storage < 0)
-        return MB_SLOT_NONE;
+        return SLY_SLOT_NONE;
     if ((uint32_t)storage >= XIP_BASE)
         storage -= XIP_BASE; // seen on hardware: it returns an address, not an offset
     for (int i = 0; i < layout.n_slots; i++)
-        if ((uint32_t)storage == layout.slot[i].offset + MB_IMG_PAYLOAD_OFF)
+        if ((uint32_t)storage == layout.slot[i].offset + SLY_IMG_PAYLOAD_OFF)
             return i;
-    return MB_SLOT_NONE; // not started by MimiBoot from a slot (flashed at 0, or a RAM image)
+    return SLY_SLOT_NONE; // not started by MimiBoot from a slot (flashed at 0, or a RAM image)
 }
 
 static void f_reboot(void) {
@@ -632,17 +632,17 @@ static void f_reboot(void) {
         tight_loop_contents();
 }
 
-const mb_port_t mb_rp2350_port = {
+const sly_port_t sly_rp2350_port = {
     .capabilities = loader_caps,
-#ifndef MB_RP2350_CLIENT
+#ifndef SLY_RP2350_CLIENT
     .prepare_topology = loader_prepare,
 #endif
     .name = "rp2350",
-    .target = MB_RP2350_TARGET,
+    .target = SLY_RP2350_TARGET,
     .layout = &layout,
     .arch = MY_ARCH,
     .keys = KEYRING, .lms_keys = LMS_RING,
-    .require_signature = MB_REQUIRE_SIGNATURE,
+    .require_signature = CONFIG_REQUIRE_SIGNATURE,
     .flash_read = f_read,
     .flash_erase = f_erase,
     .flash_program = f_program,

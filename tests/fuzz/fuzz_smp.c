@@ -13,7 +13,7 @@
 
 static uint8_t script[1 << 18];
 static size_t sn;
-static mb_bcl_t log_;
+static sly_bcl_t log_;
 static bool locked;
 
 static void put(uint8_t b) { if (sn < sizeof(script)) script[sn++] = b; }
@@ -55,7 +55,7 @@ static void run(void* ctx) {
         int c = sim_port.getc(10);
         if (c == 0x06 || c == 0x04) {
             int d = sim_port.getc(10);
-            mb_smp_frame(&sim_port, &log_, locked, c == 0x06 && d == 0x09);
+            sly_smp_frame(&sim_port, &log_, locked, c == 0x06 && d == 0x09);
         }
     }
 }
@@ -74,15 +74,15 @@ int LLVMFuzzerTestOneInput(const uint8_t* d, size_t n) {
     static uint8_t dev_key[32];
     static bool keyed;
     if (!keyed) {
-        mb_sha256_t s;
-        mb_sha256_init(&s);
-        mb_sha256_update(&s, "MimiBoot test encryption key", 28);
-        mb_sha256_final(&s, dev_key);
+        sly_sha256_t s;
+        sly_sha256_init(&s);
+        sly_sha256_update(&s, "MimiBoot test encryption key", 28);
+        sly_sha256_final(&s, dev_key);
         keyed = true;
     }
     sim_port.enc_key = (d[0] & 8) ? dev_key : NULL;
     sim_lms((d[0] & 16) ? lms_public : NULL, NULL);     // bit 4: the board has gen_signed's LMS key
-    mb_bcl_load(&log_, &sim_port);
+    sly_bcl_load(&log_, &sim_port);
     sn = 0;
     if (d[0] & 1) {
         for (size_t i = 1; i < n; i++) put(d[i]);

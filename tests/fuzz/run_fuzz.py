@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from mu.sources import KERNEL  # noqa: E402
 TARGETS = ["smp", "recv", "config", "flash"]
-FEATURES = ["-DMB_FEAT_SMP=1", "-DMB_FEAT_ENC=1", "-DMB_FEAT_REVOKE=1", "-DMB_FEAT_ECDSA=1", "-DMB_FEAT_IMG_MCUBOOT=1", "-DMB_FEAT_IMG_RAW=1", "-DMB_FEAT_LMS=1"]
+FEATURES = ["-DCONFIG_SMP=1", "-DCONFIG_ENCRYPTED_IMAGES=1", "-DCONFIG_REVOKE=1", "-DCONFIG_ECDSA=1", "-DCONFIG_IMG_MCUBOOT=1", "-DCONFIG_IMG_RAW=1", "-DCONFIG_LMS=1"]
 
 
 def c_arrays(path):
@@ -49,7 +49,7 @@ def seeds(target, d):
         import struct
         mbox = bytearray(216)
         mbox[16] = 2                                    # end.reason: reboot
-        struct.pack_into("<HHI", mbox, 80, 1, 128, 1)  # next: version 1, size 128, MB_CONTROL_MENU
+        struct.pack_into("<HHI", mbox, 80, 1, 128, 1)  # next: version 1, size 128, SLY_CONTROL_MENU
         (d / "mailbox-menu").write_bytes(b"\x21" + bytes(mbox) + b"\xff" * 0x4000 + hdr)
     else:
         (d / "empty").write_bytes(b"\x00" * 300)

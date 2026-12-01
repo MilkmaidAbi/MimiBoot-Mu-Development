@@ -3,11 +3,11 @@
  * which slot am I in, did I get a valid handoff, what are my args.
  */
 #include <stdint.h>
-#include "client/mb_client.h"
+#include "client/sly_client.h"
 
 #define R(a) (*(volatile uint32_t*)(uintptr_t)(a))
-extern const mb_port_t mb_mcu_port;
-__attribute__((section(".noinit.mb_handoff"), used, aligned(8))) volatile mb_handoff_t mb_handoff;
+extern const sly_port_t sly_mcu_port;
+__attribute__((section(".noinit.mb_handoff"), used, aligned(8))) volatile sly_handoff_t sly_handoff;
 __attribute__((section(".noinit.runs"), used)) volatile uint32_t runs[2];     /* survives a reset if RAM does */
 extern uint32_t _estack;
 void reset(void);
@@ -35,25 +35,25 @@ void reset(void) {
     R(UART + 0x0C) = (1u << 13) | (1u << 3) | (1u << 2);
     if (runs[0] != 0x52554E53u) { runs[0] = 0x52554E53u; runs[1] = 0; }
     runs[1]++;
-    mb_client_init(&mb_mcu_port);
-    mb_client_set_handoff(&mb_handoff);
-    mb_client_status_t st;
-    int rc = mb_client_status(&st);
+    sly_client_init(&sly_mcu_port);
+    sly_client_set_handoff(&sly_handoff);
+    sly_client_status_t st;
+    int rc = sly_client_status(&st);
     puts_("\r\nMU-CLIENT slot=");
     dec(st.slot);
     puts_(" status_rc=");
     dec(rc);
     puts_(" handoff=");
-    dec(mb_client_handoff() != 0);
+    dec(sly_client_handoff() != 0);
     puts_(" name=");
     puts_(st.name);
     puts_(" args=[");
-    puts_(mb_client_args());
+    puts_(sly_client_args());
     puts_("]\r\nMU-CLIENT-DONE\r\n");
     // OS hooks: the first run asks for the recovery entry (itself) with new args and says why, through the
     // RAM mailbox (a real reset in the emulator); the second run reads it back
-    mb_end_t e;
-    if (mb_client_last_end(&e) == MB_OK) {
+    sly_end_t e;
+    if (sly_client_last_end(&e) == SLY_OK) {
         puts_("MU-HOOK run=");
         dec((int)runs[1]);
         puts_(" prev=");
@@ -61,14 +61,14 @@ void reset(void) {
         puts_(" msg=[");
         puts_(e.msg);
         puts_("] via=");
-        dec(mb_client_transport());
+        dec(sly_client_transport());
         puts_("\r\n");
-        if (e.reason != MB_END_UPDATE) {
-            int rc = mb_client_next(MB_CONTROL_ENTRY, "recovery", "hop=2", MB_VIA_AUTO);
+        if (e.reason != SLY_END_UPDATE) {
+            int rc = sly_client_next(SLY_CONTROL_ENTRY, "recovery", "hop=2", SLY_VIA_AUTO);
             puts_("MU-HOOK next=");
             dec(rc);
             puts_("\r\n");
-            mb_client_reboot(MB_END_UPDATE, "qemu-hop");
+            sly_client_reboot(SLY_END_UPDATE, "qemu-hop");
             puts_("MU-HOOK reboot returned\r\n");
         }
     }

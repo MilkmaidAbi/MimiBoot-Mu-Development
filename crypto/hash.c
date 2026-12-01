@@ -2,12 +2,12 @@
  * MimiBoot - CRC-32 (IEEE, zlib-compatible) and SHA-256 (FIPS 180-4)
  *
  * Software versions: ports with a hash engine plug it in via
- * mb_port_t.hash_flash; these are the fallback and the reference.
+ * sly_port_t.hash_flash; these are the fallback and the reference.
  */
 #include "sly/kernel.h"
 #include <string.h>
 
-uint32_t mb_crc32(uint32_t crc, const void* data, size_t len) {
+uint32_t sly_crc32(uint32_t crc, const void* data, size_t len) {
     // nibble table: 64 bytes of table, ~2x the speed of bit-at-a-time
     static const uint32_t t[16] = {
         0x00000000, 0x1DB71064, 0x3B6E20C8, 0x26D930AC, 0x76DC4190, 0x6B6B51F4, 0x4DB26158, 0x5005713C,
@@ -36,13 +36,13 @@ static const uint32_t K[64] = {
 
 #define ROR(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
 
-#ifdef MB_SHA256_STATS
-uint32_t mb_sha256_blocks;      /* host tests: what a check costs */
+#ifdef SLY_SHA256_STATS
+uint32_t sly_sha256_blocks;      /* host tests: what a check costs */
 #endif
 
-static void block(mb_sha256_t* s, const uint8_t* p) {
-#ifdef MB_SHA256_STATS
-    mb_sha256_blocks++;
+static void block(sly_sha256_t* s, const uint8_t* p) {
+#ifdef SLY_SHA256_STATS
+    sly_sha256_blocks++;
 #endif
     uint32_t w[64];
     for (int i = 0; i < 16; i++) w[i] = (uint32_t)p[4 * i] << 24 | (uint32_t)p[4 * i + 1] << 16 | (uint32_t)p[4 * i + 2] << 8 | p[4 * i + 3];
@@ -61,14 +61,14 @@ static void block(mb_sha256_t* s, const uint8_t* p) {
     s->h[4] += e; s->h[5] += f; s->h[6] += g; s->h[7] += h;
 }
 
-void mb_sha256_init(mb_sha256_t* s) {
+void sly_sha256_init(sly_sha256_t* s) {
     static const uint32_t h0[8] = { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 };
     memcpy(s->h, h0, sizeof(h0));
     s->len = 0;
     s->used = 0;
 }
 
-void mb_sha256_update(mb_sha256_t* s, const void* data, size_t len) {
+void sly_sha256_update(sly_sha256_t* s, const void* data, size_t len) {
     const uint8_t* p = data;
     s->len += len;
     if (s->used) {
@@ -84,7 +84,7 @@ void mb_sha256_update(mb_sha256_t* s, const void* data, size_t len) {
     s->used = (uint32_t)len;
 }
 
-void mb_sha256_final(mb_sha256_t* s, uint8_t out[32]) {
+void sly_sha256_final(sly_sha256_t* s, uint8_t out[32]) {
     uint64_t bits = s->len * 8;
     s->buf[s->used++] = 0x80;
     if (s->used > 56) {

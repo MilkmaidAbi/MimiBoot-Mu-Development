@@ -13,7 +13,7 @@
 #include "sly/kernel.h"
 #include <string.h>
 
-#if MB_FEAT_SIGNATURES
+#if CONFIG_SIGNATURES
 
 // ---------------------------------------------------------------------------
 // SHA-512
@@ -44,7 +44,7 @@ static const uint64_t K512[80] = {
 
 #define ROR64(x, n) (((x) >> (n)) | ((x) << (64 - (n))))
 
-static void block512(mb_sha512_t* s, const uint8_t* p) {
+static void block512(sly_sha512_t* s, const uint8_t* p) {
     uint64_t w[80];
     for (int i = 0; i < 16; i++) {
         uint64_t v = 0;
@@ -66,7 +66,7 @@ static void block512(mb_sha512_t* s, const uint8_t* p) {
     s->h[4] += e; s->h[5] += f; s->h[6] += g; s->h[7] += h;
 }
 
-void mb_sha512_init(mb_sha512_t* s) {
+void sly_sha512_init(sly_sha512_t* s) {
     static const uint64_t h0[8] = {
         0x6a09e667f3bcc908ULL, 0xbb67ae8584caa73bULL, 0x3c6ef372fe94f82bULL, 0xa54ff53a5f1d36f1ULL,
         0x510e527fade682d1ULL, 0x9b05688c2b3e6c1fULL, 0x1f83d9abfb41bd6bULL, 0x5be0cd19137e2179ULL,
@@ -76,7 +76,7 @@ void mb_sha512_init(mb_sha512_t* s) {
     s->used = 0;
 }
 
-void mb_sha512_update(mb_sha512_t* s, const void* data, size_t len) {
+void sly_sha512_update(sly_sha512_t* s, const void* data, size_t len) {
     const uint8_t* p = data;
     s->len += len;
     if (s->used) {
@@ -92,7 +92,7 @@ void mb_sha512_update(mb_sha512_t* s, const void* data, size_t len) {
     s->used = (uint32_t)len;
 }
 
-void mb_sha512_final(mb_sha512_t* s, uint8_t out[64]) {
+void sly_sha512_final(sly_sha512_t* s, uint8_t out[64]) {
     uint64_t bits = s->len * 8;                 // messages < 2^61 bytes: the high 64 bits are 0
     s->buf[s->used++] = 0x80;
     if (s->used > 112) {
@@ -106,9 +106,9 @@ void mb_sha512_final(mb_sha512_t* s, uint8_t out[64]) {
     for (int i = 0; i < 8; i++)
         for (int k = 0; k < 8; k++) out[8 * i + k] = (uint8_t)(s->h[i] >> (56 - 8 * k));
 }
-#endif /* MB_FEAT_SIGNATURES: SHA-512 */
+#endif /* CONFIG_SIGNATURES: SHA-512 */
 
-#if MB_FEAT_SIGNATURES || MB_FEAT_ENC
+#if CONFIG_SIGNATURES || CONFIG_ENCRYPTED_IMAGES
 // ---------------------------------------------------------------------------
 // GF(2^255 - 19), shared by Ed25519 and X25519. Every operation below is
 // branch-free and runs the same steps whatever the values (X25519 feeds the
@@ -117,7 +117,7 @@ void mb_sha512_final(mb_sha512_t* s, uint8_t out[64]) {
 
 typedef int64_t gf[16];
 
-#if MB_FEAT_SIGNATURES
+#if CONFIG_SIGNATURES
 static const gf gf0 = { 0 }, gf1 = { 1 };
 static const gf D = { 0x78a3, 0x1359, 0x4dca, 0x75eb, 0xd8ab, 0x4141, 0x0a4d, 0x0070, 0xe898, 0x7779, 0x4079, 0x8cc7, 0xfe73, 0x2b6f, 0x6cee, 0x5203 };
 static const gf D2 = { 0xf159, 0x26b2, 0x9b94, 0xebd6, 0xb156, 0x8283, 0x149a, 0x00e0, 0xd130, 0xeef3, 0x80f2, 0x198e, 0xfce7, 0x56df, 0xd9dc, 0x2406 };
@@ -170,7 +170,7 @@ static void pack25519(uint8_t* o, const gf n) {
     }
 }
 
-#if MB_FEAT_SIGNATURES
+#if CONFIG_SIGNATURES
 static bool neq25519(const gf a, const gf b) {
     uint8_t c[32], d[32];
     pack25519(c, a);
@@ -215,7 +215,7 @@ static void inv25519(gf o, const gf in) {
     set25519(o, c);
 }
 
-#if MB_FEAT_SIGNATURES
+#if CONFIG_SIGNATURES
 static void pow2523(gf o, const gf in) {
     gf c;
     set25519(c, in);
@@ -365,36 +365,36 @@ static bool s_below_L(const uint8_t s[32]) {
     return false;                               // equal to L
 }
 
-bool mb_ed25519_verify(const uint8_t sig[64], const void* msg, size_t len, const uint8_t pub[32]) {
+bool sly_ed25519_verify(const uint8_t sig[64], const void* msg, size_t len, const uint8_t pub[32]) {
     gf p[4], q[4];
     uint8_t t[32], h[64];
     if (!s_below_L(sig + 32)) return false;
     if (unpackneg(q, pub)) return false;
-    mb_sha512_t s;
-    mb_sha512_init(&s);
-    mb_sha512_update(&s, sig, 32);              // R
-    mb_sha512_update(&s, pub, 32);              // A
-    mb_sha512_update(&s, msg, len);             // M
-    mb_sha512_final(&s, h);
+    sly_sha512_t s;
+    sly_sha512_init(&s);
+    sly_sha512_update(&s, sig, 32);              // R
+    sly_sha512_update(&s, pub, 32);              // A
+    sly_sha512_update(&s, msg, len);             // M
+    sly_sha512_final(&s, h);
     reduce(h);
     scalarmult(p, q, h);                        // -h*A
     scalarbase(q, sig + 32);                    // S*B
     add(p, q);
     pack(t, p);
     // == R ? In constant time, twice: a single skipped branch can't pass a forgery
-    if (mb_ct_diff(sig, t, 32) != 0) return false;
-    return mb_ct_diff(t, sig, 32) == 0;
+    if (sly_ct_diff(sig, t, 32) != 0) return false;
+    return sly_ct_diff(t, sig, 32) == 0;
 }
-#endif /* MB_FEAT_SIGNATURES: points, Ed25519 */
+#endif /* CONFIG_SIGNATURES: points, Ed25519 */
 
-#if MB_FEAT_ENC
+#if CONFIG_ENCRYPTED_IMAGES
 // ---------------------------------------------------------------------------
 // X25519 (RFC 7748): the Montgomery ladder, as TweetNaCl's crypto_scalarmult.
 // The scalar is the device's decryption key, so every step is the same
 // whatever its bits: conditional swaps by mask (sel25519), a fixed 255
 // iterations, inversion by a fixed exponent.
 // ---------------------------------------------------------------------------
-bool mb_x25519(uint8_t out[32], const uint8_t scalar[32], const uint8_t point[32]) {
+bool sly_x25519(uint8_t out[32], const uint8_t scalar[32], const uint8_t point[32]) {
     static const gf k121665 = { 0xDB41, 1 };
     uint8_t z[32];
     gf x, a, b, c, d, e, f;
@@ -438,11 +438,11 @@ bool mb_x25519(uint8_t out[32], const uint8_t scalar[32], const uint8_t point[32
     memset(z, 0, sizeof(z));
     return acc != 0;
 }
-#endif /* MB_FEAT_ENC */
-#endif /* MB_FEAT_SIGNATURES || MB_FEAT_ENC */
+#endif /* CONFIG_ENCRYPTED_IMAGES */
+#endif /* CONFIG_SIGNATURES || CONFIG_ENCRYPTED_IMAGES */
 
-#if !MB_FEAT_SIGNATURES /* nothing verifies, so nothing passes */
-bool mb_ed25519_verify(const uint8_t sig[64], const void* msg, size_t len, const uint8_t pub[32]) {
+#if !CONFIG_SIGNATURES /* nothing verifies, so nothing passes */
+bool sly_ed25519_verify(const uint8_t sig[64], const void* msg, size_t len, const uint8_t pub[32]) {
     (void)sig; (void)msg; (void)len; (void)pub;
     return false;
 }

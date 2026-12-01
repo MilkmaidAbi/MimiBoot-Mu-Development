@@ -18,22 +18,22 @@ AVR Lite core has its own, much smaller set (see the end).
 ## Setting it up
 
 Three lines in the app, and nothing in the build beyond linking the client
-library (`client/mb_client.c`, plus `client/mb_ctl.c` for the shell commands):
+library (`client/sly_client.c`, plus `client/sly_ctl.c` for the shell commands):
 
 ```c
-#include "client/mb_client.h"
+#include "client/sly_client.h"
 #include "slyvixen/handoff.h"
 
-MB_HANDOFF_BUFFER;                       // 320 bytes the C runtime leaves alone
+SLY_HANDOFF_BUFFER;                       // 320 bytes the C runtime leaves alone
 
 int main(void) {
-    mb_client_init(&mb_mcu_port);        // mb_rp2040_port / mb_rp2350_port on the Pico
-    mb_client_set_handoff(&mb_handoff);  // before anything else touches that RAM
+    sly_client_init(&sly_mcu_port);        // sly_rp2040_port / sly_rp2350_port on the Pico
+    sly_client_set_handoff(&sly_handoff);  // before anything else touches that RAM
     ...
 }
 ```
 
-`MB_HANDOFF_BUFFER` puts the buffer in a section the startup code doesn't
+`SLY_HANDOFF_BUFFER` puts the buffer in a section the startup code doesn't
 clear (`.uninitialized_data` on the Pico SDK; give it a `NOLOAD` section in
 your own linker script). `mbtool pack` finds the symbol in the ELF and writes
 its address and size into the image header, so there is nothing to configure.
@@ -46,7 +46,7 @@ with 8 KB of RAM (F100RB, F030R8, G031K8) `OS_HOOKS` itself is off by default.
 
 ## What the OS learns at boot
 
-`mb_client_handoff()` returns what the bootloader wrote into the buffer just
+`sly_client_handoff()` returns what the bootloader wrote into the buffer just
 before it jumped, checked (CRC, and the image id must be this image's own) and
 already copied out, so the buffer can be reused. A handoff is cleared once
 read, so one left over in RAM from an earlier boot is never taken for a new
@@ -57,38 +57,38 @@ one.
 | `slot`, `slot_name`, `kind` | where this image runs from and how it was picked: normal, trial, once, fallback, golden, from the menu |
 | `entry_name`, `args` | the boot config entry and its command line |
 | `prev` | how the previous run ended: power-on, reboot, update, power-off, panic, fault, watchdog; a message and an address when the OS left them |
-| `hflags`, `tries_left`, `trial_ms` | a trial boot: how many boots are left and the watchdog period; confirm with `mb_client_confirm()` |
+| `hflags`, `tries_left`, `trial_ms` | a trial boot: how many boots are left and the watchdog period; confirm with `sly_client_confirm()` |
 | `strikes` | crashes in a row of this image |
 | `min_security` | the rollback floor in force |
 | `features`, `caps` | what the bootloader was built with, and what the image may ask of it |
 | `boot_ms` | time spent in the bootloader |
-| `seed` | 32 random bytes from the chip's RNG, when it has one (`MB_HO_SEED`) |
+| `seed` | 32 random bytes from the chip's RNG, when it has one (`SLY_HO_SEED`) |
 
-`mb_client_status()` gives the same picture with what the boot log in flash
+`sly_client_status()` gives the same picture with what the boot log in flash
 adds, and works without a handoff too.
 
 ## Asking for the next boot
 
 ```c
-mb_client_next(MB_CONTROL_MENU, NULL, NULL, MB_VIA_AUTO);            // stop in the boot menu
-mb_client_next(MB_CONTROL_ENTRY, "recovery", "safe=1", MB_VIA_AUTO); // that entry, with these args
-mb_client_next(MB_CONTROL_SLOT, "b", NULL, MB_VIA_AUTO);             // the other image, once
-mb_client_next(MB_CONTROL_FLASH, NULL, NULL, MB_VIA_AUTO);           // wait for mbtool
-mb_client_next(MB_CONTROL_ROM, NULL, NULL, MB_VIA_AUTO);             // the chip's own loader
-mb_client_reboot(MB_END_REBOOT, "user asked");                       // now
+sly_client_next(SLY_CONTROL_MENU, NULL, NULL, SLY_VIA_AUTO);            // stop in the boot menu
+sly_client_next(SLY_CONTROL_ENTRY, "recovery", "safe=1", SLY_VIA_AUTO); // that entry, with these args
+sly_client_next(SLY_CONTROL_SLOT, "b", NULL, SLY_VIA_AUTO);             // the other image, once
+sly_client_next(SLY_CONTROL_FLASH, NULL, NULL, SLY_VIA_AUTO);           // wait for mbtool
+sly_client_next(SLY_CONTROL_ROM, NULL, NULL, SLY_VIA_AUTO);             // the chip's own loader
+sly_client_reboot(SLY_END_REBOOT, "user asked");                       // now
 ```
 
 A request is good for one boot. After that the board goes back to its normal
-choice. It travels one of three ways, and `MB_VIA_AUTO` picks:
+choice. It travels one of three ways, and `SLY_VIA_AUTO` picks:
 
 | how | when | cost |
 |---|---|---|
-| RAM mailbox | the handoff says the bootloader reads one (`MB_CAP_MAILBOX`) | nothing written to flash. Lost if the power goes before the reset |
-| the boot log (control service) | `MB_VIA_FLASH`, or no mailbox | one log record. Survives a power cut |
+| RAM mailbox | the handoff says the bootloader reads one (`SLY_CAP_MAILBOX`) | nothing written to flash. Lost if the power goes before the reset |
+| the boot log (control service) | `SLY_VIA_FLASH`, or no mailbox | one log record. Survives a power cut |
 | the boot log, old requests | an older MimiBoot | menu, entry, slot, flash mode, ROM only |
 
 The return value says which one was used. A mailbox request takes effect with
-the next `mb_client_reboot()` (or another reset done through the library). A
+the next `sly_client_reboot()` (or another reset done through the library). A
 log request takes effect at the next reset of any kind. If both are waiting,
 the one in the log wins.
 
@@ -102,8 +102,8 @@ signature, hash and rollback floor, exactly as on a normal boot.
 
 ## Saying why
 
-`mb_client_reboot(reason, msg)` leaves a note for the next boot: the reason
-(`MB_END_REBOOT`, `MB_END_UPDATE`, ...) and up to 47 characters. The next
+`sly_client_reboot(reason, msg)` leaves a note for the next boot: the reason
+(`SLY_END_REBOOT`, `SLY_END_UPDATE`, ...) and up to 47 characters. The next
 image finds it in `prev`, and so does the bootloader console's `last` command.
 A reset without a note shows up as "unknown", a watchdog reset as "watchdog".
 
@@ -113,8 +113,8 @@ end up describing a later crash.
 ## Crashes
 
 ```c
-mb_client_panic("heap exhausted");             // from your assert / panic path
-mb_client_fault(pc, lr, SCB->CFSR);            // from a fault handler
+sly_client_panic("heap exhausted");             // from your assert / panic path
+sly_client_fault(pc, lr, SCB->CFSR);            // from a fault handler
 ```
 
 Both reset at once and count as a crash. The crash-loop guard counts crashes
@@ -135,7 +135,7 @@ __attribute__((naked)) void HardFault_Handler(void) {
     __asm volatile("tst lr, #4 \n ite eq \n mrseq r0, msp \n mrsne r0, psp \n b fault_c");
 }
 void fault_c(uint32_t *frame) {
-    mb_client_fault(frame[6], frame[5], *(volatile uint32_t *)0xE000ED28);  // pc, lr, CFSR
+    sly_client_fault(frame[6], frame[5], *(volatile uint32_t *)0xE000ED28);  // pc, lr, CFSR
 }
 ```
 
@@ -143,39 +143,39 @@ void fault_c(uint32_t *frame) {
 
 ## Power off
 
-`mb_client_poweroff("low battery")` notes a clean shutdown and turns the chip
+`sly_client_poweroff("low battery")` notes a clean shutdown and turns the chip
 off where the port can: on nRF that is System OFF, and the next wake-up starts
 in the bootloader with `prev` saying "power-off". Elsewhere it returns
-`MB_E_UNSUPP`, and the OS uses its own low-power mode.
+`SLY_E_UNSUPP`, and the OS uses its own low-power mode.
 
 ## Slots and rollback
 
 ```c
-mb_client_slot_t s;
-mb_client_slot_info(MB_SLOT_B, &s);      // image, version, state, why it went bad, below the floor?
-mb_client_rollback();                    // prefer the other confirmed A/B image from the next boot
-mb_client_set_active(MB_SLOT_A);         // or a given one
-mb_client_reject(MB_SLOT_B);             // never boot that image again
-mb_client_vacate(MB_SLOT_B);             // empty the slot
+sly_client_slot_t s;
+sly_client_slot_info(SLY_SLOT_B, &s);      // image, version, state, why it went bad, below the floor?
+sly_client_rollback();                    // prefer the other confirmed A/B image from the next boot
+sly_client_set_active(SLY_SLOT_A);         // or a given one
+sly_client_reject(SLY_SLOT_B);             // never boot that image again
+sly_client_vacate(SLY_SLOT_B);             // empty the slot
 ```
 
 A rollback only goes to an image that was confirmed and is at or above the
 rollback floor (the protected copy of the floor counts too). An image the
 board has moved past can't come back this way.
 
-`mb_client_entries()` lists the boot config's entries. `mb_client_set_default()`
+`sly_client_entries()` lists the boot config's entries. `sly_client_set_default()`
 changes the default (when the bootloader allows config changes). To install an
-update from the running system, see `mb_client_install_*` and `mb_client_recv`
-in `client/mb_client.h`.
+update from the running system, see `sly_client_install_*` and `sly_client_recv`
+in `client/sly_client.h`.
 
 ## mbctl: all of it from your shell
 
-`client/mb_ctl.c` turns the above into commands, for whatever shell the system
+`client/sly_ctl.c` turns the above into commands, for whatever shell the system
 already has:
 
 ```c
 static void print(void *ctx, const char *s) { uart_puts(s); }
-mb_ctl_line(line, print, NULL);          // "status", "reboot menu", "slots" ...
+sly_ctl_line(line, print, NULL);          // "status", "reboot menu", "slots" ...
 ```
 
 ```
@@ -207,12 +207,12 @@ The full list: `status`, `slots`, `entries`, `info`, `last`, `confirm`,
 Hooking it up, for example:
 
 - FreeRTOS+CLI: register a command whose callback joins its parameters into
-  a line and calls `mb_ctl_line()` with a print function that appends to the
+  a line and calls `sly_ctl_line()` with a print function that appends to the
   output buffer.
 - Zephyr shell: `SHELL_CMD_ARG_REGISTER(mbctl, NULL, "MimiBoot", cmd, 1, 10)`
-  with `cmd` calling `mb_ctl(argc - 1, argv + 1, ...)` and printing through
+  with `cmd` calling `sly_ctl(argc - 1, argv + 1, ...)` and printing through
   `shell_print`.
-- A bare UART: read a line, hand it to `mb_ctl_line()`.
+- A bare UART: read a line, hand it to `sly_ctl_line()`.
 
 ## Versions and compatibility
 
@@ -224,13 +224,13 @@ Hooking it up, for example:
 | no buffer | any | no handoff; status, args and requests through flash |
 
 The client library takes a v1 block as well as a v2 one, and everything that
-needs v2 says `MB_E_UNSUPP` without it. `mb_client_capabilities()` and
-`mb_client_transport()` tell an OS what it can count on before it asks.
+needs v2 says `SLY_E_UNSUPP` without it. `sly_client_capabilities()` and
+`sly_client_transport()` tell an OS what it can count on before it asks.
 
 ## Limits, said plainly
 
 - **RAM is lost on a power cut.** A mailbox request or note that doesn't
-  survive just means a normal boot. Use `MB_VIA_FLASH` for a request that
+  survive just means a normal boot. Use `SLY_VIA_FLASH` for a request that
   must survive.
 - **Only where RAM survives a reset.** The mailbox is on for STM32, nRF and
   SAM D. The RP ports don't declare it yet (the boot ROM's use of SRAM across
@@ -242,7 +242,7 @@ needs v2 says `MB_E_UNSUPP` without it. `mb_client_capabilities()` and
 
 ## The AVR Lite core
 
-The 1-2 KB AVR bootloader keeps its own small interface in `client/mu_avr.h`:
-`mu_handoff()` (started by MimiBoot? why did it reset?), `mu_confirm()`,
-`mu_enter_bootloader()` (a RAM word asks for the upload mode), `mu_reboot()`,
+The 1-2 KB AVR bootloader keeps its own small interface in `client/sly_micro_avr.h`:
+`sly_micro_handoff()` (started by MimiBoot? why did it reset?), `sly_micro_confirm()`,
+`sly_micro_enter_bootloader()` (a RAM word asks for the upload mode), `sly_micro_reboot()`,
 and the flash service for staged updates. None of the above applies there.

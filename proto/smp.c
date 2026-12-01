@@ -1,5 +1,5 @@
 /*
- * MimiBoot - mcumgr / SMP over the serial console (MB_FEAT_SMP)
+ * MimiBoot - mcumgr / SMP over the serial console (CONFIG_SMP)
  *
  * The Simple Management Protocol that Zephyr's tools speak (mcumgr, smpmgr,
  * AuTerm, smpclient), in the subset MCUboot's serial recovery offers, so
@@ -14,7 +14,7 @@
  * 0x04 0x14 (continuation), base64 text, '\n'. The base64 of the whole packet
  * is [length, big-endian][SMP header + CBOR][CRC-16/XMODEM, big-endian]; the
  * length counts the message and the CRC. The console hands every line that
- * starts with a marker to mb_smp_frame(); text and SMP share the UART.
+ * starts with a marker to sly_smp_frame(); text and SMP share the UART.
  *
  * Uploads take MimiBoot images (mbtool pack) and Zephyr/MCUboot images
  * (imgtool sign) alike, and keep the rule `recv` keeps: the first page (the
@@ -37,13 +37,13 @@
 #include "sly/kernel.h"
 #include <string.h>
 
-#if MB_FEAT_SMP
+#if CONFIG_SMP
 
-#ifndef MB_SMP_BUF
-#define MB_SMP_BUF 1024         /* largest request (header + CBOR) + length + CRC: told to clients as buf_size */
+#ifndef CONFIG_SMP_BUF
+#define CONFIG_SMP_BUF 1024         /* largest request (header + CBOR) + length + CRC: told to clients as buf_size */
 #endif
 #define RSP_MAX 768             /* largest response: header + CBOR (the image list) */
-#define PAGE 256                /* the program unit the core writes in (mb_slot_write's page) */
+#define PAGE 256                /* the program unit the core writes in (sly_slot_write's page) */
 
 /* mcumgr error codes (Zephyr's mgmt_defines.h) */
 enum { E_OK = 0, E_UNKNOWN = 1, E_NOMEM = 2, E_INVAL = 3, E_NOENT = 5, E_BADSTATE = 6, E_MSGSIZE = 7,
@@ -211,7 +211,7 @@ static bool parse_req(const uint8_t* b, uint32_t n, req_t* q) {
 static const char b64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 typedef struct {
-    const mb_port_t* p;
+    const sly_port_t* p;
     char line[124];             /* a multiple of 4: every line decodes on its own */
     int n;
     bool first;
@@ -238,7 +238,7 @@ static void tx_byte(tx_t* t, uint8_t b) {
     if (t->tn == 3) { tx_quad(t, 3); t->tn = 0; }
 }
 
-static void send_reply(const mb_port_t* p, const uint8_t req[8]) {
+static void send_reply(const sly_port_t* p, const uint8_t req[8]) {
     uint32_t body = rsp_n - 8;
     rsp[0] = (uint8_t)((req[0] & ~7u) | ((req[0] & 7u) + 1u));    // read -> read rsp, write -> write rsp; version kept
     rsp[1] = 0;
@@ -281,7 +281,7 @@ static void put_error(unsigned version, int mgmt, int img) {
 
 /* ---- image group -------------------------------------------------------------------- */
 static void version_str(uint32_t v, char* out) {
-    unsigned parts[3] = { MB_VERSION_MAJOR(v), MB_VERSION_MINOR(v), MB_VERSION_PATCH(v) };
+    unsigned parts[3] = { SLY_VERSION_MAJOR(v), SLY_VERSION_MINOR(v), SLY_VERSION_PATCH(v) };
     char* o = out;
     for (int i = 0; i < 3; i++) {
         char tmp[6];
@@ -294,19 +294,19 @@ static void version_str(uint32_t v, char* out) {
     *o = 0;
 }
 
-static void image_list(const mb_port_t* p, const mb_bcl_t* log) {
-    static mb_slot_info_t in;
+static void image_list(const sly_port_t* p, const sly_bcl_t* log) {
+    static sly_slot_info_t in;
     int n = 0;
     for (int i = 0; i < p->layout->n_slots; i++)
-        if (mb_image_read_header(p, i, &in) == MB_OK) n++;
+        if (sly_image_read_header(p, i, &in) == SLY_OK) n++;
     put_map(2);
     put_str("images");
     put_head(4, (uint32_t)n);
     for (int i = 0; i < p->layout->n_slots; i++) {
-        if (mb_image_read_header(p, i, &in) != MB_OK) continue;
-        const mb_slot_rec_t* s = &log->cur.slot[i];
-        bool known = s->image_id == mb_image_id(&in.hdr);
-        bool stage1 = mb_slot_role(p, i) == MB_ROLE_STAGE1;
+        if (sly_image_read_header(p, i, &in) != SLY_OK) continue;
+        const sly_slot_rec_t* s = &log->cur.slot[i];
+        bool known = s->image_id == sly_image_id(&in.hdr);
+        bool stage1 = sly_slot_role(p, i) == SLY_ROLE_STAGE1;
         char ver[20];
         version_str(in.hdr.version, ver);
         put_map(6);
@@ -317,34 +317,34 @@ static void image_list(const mb_port_t* p, const mb_bcl_t* log) {
         put_str("hash");
         put_bytes(2, in.hdr.sha256, 32);
         put_str("bootable");
-        put_bool(!stage1 && !(in.hdr.flags & MB_IMG_F_STAGE1) && (!known || s->state != MB_ST_BAD));
+        put_bool(!stage1 && !(in.hdr.flags & SLY_IMG_F_STAGE1) && (!known || s->state != SLY_ST_BAD));
         put_str("pending");
-        put_bool(!stage1 && (!known || s->state == MB_ST_NEW || s->state == MB_ST_TRIAL));
+        put_bool(!stage1 && (!known || s->state == SLY_ST_NEW || s->state == SLY_ST_TRIAL));
         put_str("confirmed");
-        put_bool(!stage1 && known && s->state == MB_ST_GOOD);
+        put_bool(!stage1 && known && s->state == SLY_ST_GOOD);
     }
     put_str("splitStatus");
     put_uint(0);
 }
 
 // The A/B slot an update goes to: the one that isn't active
-static int update_slot(const mb_port_t* p, const mb_bcl_t* log) {
+static int update_slot(const sly_port_t* p, const sly_bcl_t* log) {
     int ab[2] = { -1, -1 }, n = 0;
     for (int i = 0; i < p->layout->n_slots && n < 2; i++)
-        if (mb_slot_role(p, i) == MB_ROLE_AB) ab[n++] = i;
+        if (sly_slot_role(p, i) == SLY_ROLE_AB) ab[n++] = i;
     if (n < 2) return ab[0];
     return log->cur.active == ab[0] ? ab[1] : ab[0];
 }
 
-static bool slot_ok_for_writes(const mb_port_t* p, int slot) {
+static bool slot_ok_for_writes(const sly_port_t* p, int slot) {
     if (slot < 0 || slot >= p->layout->n_slots) return false;
-    if (mb_slot_role(p, slot) == MB_ROLE_GOLDEN) return false;            // no "force" in mcumgr
+    if (sly_slot_role(p, slot) == SLY_ROLE_GOLDEN) return false;            // no "force" in mcumgr
     if (p->stage1_slot && p->stage1_slot() == slot) return false;         // the bootloader running now
     return true;
 }
 
 /* the header sector's TLV list an upload may carry (from byte 256): a key envelope, an LMS signature */
-#define SMP_TLV_MAX (MB_ENC_ENV_MAX + (MB_FEAT_LMS ? 4 + MB_LMS_SIG_MAX : 0))
+#define SMP_TLV_MAX (SLY_ENC_ENV_MAX + (CONFIG_LMS ? 4 + SLY_LMS_SIG_MAX : 0))
 
 /* the upload in progress */
 static struct {
@@ -355,40 +355,40 @@ static struct {
     uint8_t page[PAGE];         /* the page being filled */
     uint32_t page_at;           /* its offset in the image */
     uint8_t sha[32];
-    mb_sha256_t fsha;           /* of the file as it arrives (flash holds plaintext when it came encrypted) */
+    sly_sha256_t fsha;           /* of the file as it arrives (flash holds plaintext when it came encrypted) */
     uint8_t tlv[SMP_TLV_MAX];   /* the header sector's TLVs (from byte 256), when the header says there are some */
-    mb_slot_sink_t sink;
+    sly_slot_sink_t sink;
 } up;
 static const uint8_t zero_nonce[16];
 
 // Program one whole page of the image at image offset `at` (>= PAGE)
-static int write_page(const mb_port_t* p, uint32_t at) {
+static int write_page(const sly_port_t* p, uint32_t at) {
     if (up.mimg) {
-        if (at < MB_IMG_PAYLOAD_OFF) return MB_OK;      // the rest of the header sector: blank
+        if (at < SLY_IMG_PAYLOAD_OFF) return SLY_OK;      // the rest of the header sector: blank
         if (up.enc) {                                   // only the image's bytes: the tail stays 0xFF
             uint32_t n = up.len - at < PAGE ? up.len - at : PAGE;
-            mb_aes_ctr(&mb_upload_key, zero_nonce, at - MB_IMG_PAYLOAD_OFF, up.page, n);
+            sly_aes_ctr(&sly_upload_key, zero_nonce, at - SLY_IMG_PAYLOAD_OFF, up.page, n);
         }
-        return mb_sink_slot_data(&up.sink, at - MB_IMG_PAYLOAD_OFF, up.page, PAGE);
+        return sly_sink_slot_data(&up.sink, at - SLY_IMG_PAYLOAD_OFF, up.page, PAGE);
     }
     return p->flash_program(p->layout->slot[up.slot].offset + at, up.page, PAGE);
 }
 
 // The first page is complete: what kind of image, checks, erase. 0 or an image-group error.
-static int begin(const mb_port_t* p) {
-    const mb_slot_def_t* d = &p->layout->slot[up.slot];
+static int begin(const sly_port_t* p) {
+    const sly_slot_def_t* d = &p->layout->slot[up.slot];
     uint32_t magic;
     memcpy(&magic, up.head, 4);
     if (up.len > d->size) return IE_TOO_LARGE;
-    if (magic == MB_IMG_MAGIC) {
-        mb_image_hdr_t h;
+    if (magic == SLY_IMG_MAGIC) {
+        sly_image_hdr_t h;
         memcpy(&h, up.head, sizeof(h));
-        if (h.payload_offset != MB_IMG_PAYLOAD_OFF || up.len != MB_IMG_PAYLOAD_OFF + h.payload_size) return IE_INVALID_LENGTH;
+        if (h.payload_offset != SLY_IMG_PAYLOAD_OFF || up.len != SLY_IMG_PAYLOAD_OFF + h.payload_size) return IE_INVALID_LENGTH;
         up.mimg = true;
-        up.enc = (h.flags & MB_IMG_F_ENCRYPTED) != 0;
-        up.lms = MB_FEAT_LMS && (h.flags & MB_IMG_F_LMS) != 0;
-        if (up.enc && (!MB_FEAT_ENC || !p->enc_key)) return IE_BAD_HEADER;   // no key here to open it
-        if (up.lms && !MB_FEAT_LMS) return IE_BAD_HEADER;
+        up.enc = (h.flags & SLY_IMG_F_ENCRYPTED) != 0;
+        up.lms = CONFIG_LMS && (h.flags & SLY_IMG_F_LMS) != 0;
+        if (up.enc && (!CONFIG_ENCRYPTED_IMAGES || !p->enc_key)) return IE_BAD_HEADER;   // no key here to open it
+        if (up.lms && !CONFIG_LMS) return IE_BAD_HEADER;
         up.sink.p = p;
         up.sink.slot = up.slot;
         up.sink.hdr = h;
@@ -397,16 +397,16 @@ static int begin(const mb_port_t* p) {
         // header sector (payload_start), where an envelope or an LMS signature arrives;
         // an LMS signature is checked there too, everything else right away
         if (up.lms) return 0;
-        return mb_sink_slot_check(&up.sink, &h) == MB_OK ? 0 : IE_BAD_HEADER;
+        return sly_sink_slot_check(&up.sink, &h) == SLY_OK ? 0 : IE_BAD_HEADER;
     }
-#if MB_FEAT_IMG_MCUBOOT
+#if CONFIG_IMG_MCUBOOT
     if (magic == 0x96f3b83du) {
-        if (mb_slot_role(p, up.slot) == MB_ROLE_STAGE1) return IE_BAD_HEADER;
+        if (sly_slot_role(p, up.slot) == SLY_ROLE_STAGE1) return IE_BAD_HEADER;
         uint32_t flags;
         memcpy(&flags, up.head + 16, 4);
         if (flags & 0x0Cu) return IE_BAD_HEADER;       // imgtool --encrypt: ciphertext can't run from a slot
         up.mimg = false;
-        return mb_slot_erase(p, up.slot, up.len > MB_IMG_PAYLOAD_OFF ? up.len - MB_IMG_PAYLOAD_OFF : 0) == MB_OK
+        return sly_slot_erase(p, up.slot, up.len > SLY_IMG_PAYLOAD_OFF ? up.len - SLY_IMG_PAYLOAD_OFF : 0) == SLY_OK
                    ? 0 : IE_FLASH_ERASE;
     }
 #endif
@@ -414,22 +414,22 @@ static int begin(const mb_port_t* p) {
 }
 
 // Everything is in flash but the first page: check it all, then write that page.
-static int finish(const mb_port_t* p) {
-    const mb_slot_def_t* d = &p->layout->slot[up.slot];
+static int finish(const sly_port_t* p) {
+    const sly_slot_def_t* d = &p->layout->slot[up.slot];
     if (up.has_sha) {                                   // the whole file, as the client hashed it
         uint8_t got[32];
-        mb_sha256_final(&up.fsha, got);
-        if (mb_ct_diff(got, up.sha, 32)) return IE_INVALID_HASH;
+        sly_sha256_final(&up.fsha, got);
+        if (sly_ct_diff(got, up.sha, 32)) return IE_INVALID_HASH;
     }
     if (up.mimg) {
-        int rc = mb_sink_slot_end(&up.sink);            // payload hash, stage-1 vectors, then the header
-        return rc == MB_OK ? 0 : rc == MB_E_IO ? IE_FLASH_WRITE : IE_INVALID_HASH;
+        int rc = sly_sink_slot_end(&up.sink);            // payload hash, stage-1 vectors, then the header
+        return rc == SLY_OK ? 0 : rc == SLY_E_IO ? IE_FLASH_WRITE : IE_INVALID_HASH;
     }
     // MCUboot: the header goes in, then the image must check out as a whole (hash, signature)
-    if (p->flash_program(d->offset, up.head, PAGE) != MB_OK) return IE_FLASH_WRITE;
-    static mb_slot_info_t in;
-    bool ok = mb_image_read_header(p, up.slot, &in) == MB_OK && in.fmt == MB_FMT_MCUBOOT &&
-              mb_image_check_sig(p, &in) == MB_OK && mb_image_verify(p, up.slot, &in) == MB_OK;
+    if (p->flash_program(d->offset, up.head, PAGE) != SLY_OK) return IE_FLASH_WRITE;
+    static sly_slot_info_t in;
+    bool ok = sly_image_read_header(p, up.slot, &in) == SLY_OK && in.fmt == SLY_FMT_MCUBOOT &&
+              sly_image_check_sig(p, &in) == SLY_OK && sly_image_verify(p, up.slot, &in) == SLY_OK;
     if (!ok) {
         p->flash_erase(d->offset, p->layout->sector_size);     // back to empty
         return IE_INVALID_HASH;
@@ -440,25 +440,25 @@ static int finish(const mb_port_t* p) {
 // A MimiBoot image's header sector is all in: open an encrypted image's envelope,
 // check an LMS signature (a wrong one is refused before anything is erased), erase,
 // put the LMS signature into the slot's header sector.
-static int payload_start(const mb_port_t* p) {
+static int payload_start(const sly_port_t* p) {
     size_t at, n;
     if (up.enc) {
-        if (mb_tlv_find(up.tlv, sizeof(up.tlv), MB_ENC_TLV_X25519, &at, &n) != MB_OK) return IE_BAD_HEADER;
-        if (mb_enc_unwrap(&mb_upload_key, up.tlv + at - 4, n + 4, p->enc_key) != MB_OK) return IE_BAD_HEADER;
+        if (sly_tlv_find(up.tlv, sizeof(up.tlv), SLY_ENC_TLV_X25519, &at, &n) != SLY_OK) return IE_BAD_HEADER;
+        if (sly_enc_unwrap(&sly_upload_key, up.tlv + at - 4, n + 4, p->enc_key) != SLY_OK) return IE_BAD_HEADER;
     }
     if (up.lms) {
-        if (mb_tlv_find(up.tlv, sizeof(up.tlv), MB_TLV_LMS_SIG, &at, &n) != MB_OK || n > sizeof(mb_upload_sig.buf))
+        if (sly_tlv_find(up.tlv, sizeof(up.tlv), SLY_TLV_LMS_SIG, &at, &n) != SLY_OK || n > sizeof(sly_upload_sig.buf))
             return IE_BAD_HEADER;
-        memcpy(mb_upload_sig.buf, up.tlv + at, n);
-        mb_upload_sig.len = (uint16_t)n;
-        if (mb_sink_slot_check(&up.sink, &up.sink.hdr) != MB_OK) return IE_BAD_HEADER;
+        memcpy(sly_upload_sig.buf, up.tlv + at, n);
+        sly_upload_sig.len = (uint16_t)n;
+        if (sly_sink_slot_check(&up.sink, &up.sink.hdr) != SLY_OK) return IE_BAD_HEADER;
     }
-    if (mb_slot_erase(p, up.slot, up.sink.hdr.payload_size) != MB_OK) return IE_FLASH_ERASE;
-    return mb_sink_slot_tlvs(&up.sink) == MB_OK ? 0 : IE_FLASH_WRITE;
+    if (sly_slot_erase(p, up.slot, up.sink.hdr.payload_size) != SLY_OK) return IE_FLASH_ERASE;
+    return sly_sink_slot_tlvs(&up.sink) == SLY_OK ? 0 : IE_FLASH_WRITE;
 }
 
 // Feed image bytes at image offset `at`
-static int feed(const mb_port_t* p, uint32_t at, const uint8_t* data, uint32_t n) {
+static int feed(const sly_port_t* p, uint32_t at, const uint8_t* data, uint32_t n) {
     while (n) {
         if (at < PAGE) {                                // the first page: held back
             uint32_t k = PAGE - at < n ? PAGE - at : n;
@@ -474,15 +474,15 @@ static int feed(const mb_port_t* p, uint32_t at, const uint8_t* data, uint32_t n
             }
             continue;
         }
-        if (up.mimg && at < MB_IMG_PAYLOAD_OFF) {       // header sector: TLVs (when announced), then blank
-            for (; n && at < MB_IMG_PAYLOAD_OFF; at++, data++, n--) {
+        if (up.mimg && at < SLY_IMG_PAYLOAD_OFF) {       // header sector: TLVs (when announced), then blank
+            for (; n && at < SLY_IMG_PAYLOAD_OFF; at++, data++, n--) {
                 if ((up.enc || up.lms) && at - PAGE < sizeof(up.tlv)) up.tlv[at - PAGE] = *data;
                 else if (*data != 0xFF) return IE_BAD_HEADER;
             }
-            if (at == MB_IMG_PAYLOAD_OFF) {
+            if (at == SLY_IMG_PAYLOAD_OFF) {
                 int rc = payload_start(p);
                 if (rc) return rc;
-                up.page_at = MB_IMG_PAYLOAD_OFF;
+                up.page_at = SLY_IMG_PAYLOAD_OFF;
             }
             continue;
         }
@@ -491,7 +491,7 @@ static int feed(const mb_port_t* p, uint32_t at, const uint8_t* data, uint32_t n
         memcpy(up.page + in_page, data, k);
         at += k; data += k; n -= k;
         if (at - up.page_at == PAGE) {
-            if (write_page(p, up.page_at) != MB_OK) return IE_FLASH_WRITE;
+            if (write_page(p, up.page_at) != SLY_OK) return IE_FLASH_WRITE;
             up.page_at += PAGE;
             memset(up.page, 0xFF, PAGE);
         }
@@ -499,7 +499,7 @@ static int feed(const mb_port_t* p, uint32_t at, const uint8_t* data, uint32_t n
     return 0;
 }
 
-static int image_upload(const mb_port_t* p, const mb_bcl_t* log, const req_t* q, int* mgmt) {
+static int image_upload(const sly_port_t* p, const sly_bcl_t* log, const req_t* q, int* mgmt) {
     *mgmt = E_INVAL;
     if (!q->has_off || !q->has_data) return IE_INVALID_OFFSET;
     if (q->off == 0) {                                  // (re)start
@@ -509,8 +509,8 @@ static int image_upload(const mb_port_t* p, const mb_bcl_t* log, const req_t* q,
         if (!slot_ok_for_writes(p, up.slot)) { *mgmt = E_ACCESS; return IE_INVALID_SLOT; }
         up.len = q->len;
         if (q->has_sha && q->sha_n == 32) { memcpy(up.sha, q->sha, 32); up.has_sha = true; }
-        mb_sha256_init(&up.fsha);
-        mb_aes_clear(&mb_upload_key);
+        sly_sha256_init(&up.fsha);
+        sly_aes_clear(&sly_upload_key);
         up.on = true;
     } else if (!up.on) {
         return IE_INVALID_OFFSET;
@@ -523,14 +523,14 @@ static int image_upload(const mb_port_t* p, const mb_bcl_t* log, const req_t* q,
     }
     if (q->data_n > up.len - up.off) { up.on = false; return IE_INVALID_LENGTH; }
     int rc = feed(p, up.off, q->data, q->data_n);
-    if (rc) { up.on = false; mb_aes_clear(&mb_upload_key); *mgmt = E_CORRUPT; return rc; }
-    mb_sha256_update(&up.fsha, q->data, q->data_n);
+    if (rc) { up.on = false; sly_aes_clear(&sly_upload_key); *mgmt = E_CORRUPT; return rc; }
+    sly_sha256_update(&up.fsha, q->data, q->data_n);
     up.off += q->data_n;
     bool done = up.off == up.len;
     if (done) {
-        if (up.page_at < up.len && (rc = write_page(p, up.page_at)) != MB_OK) { up.on = false; return IE_FLASH_WRITE; }
+        if (up.page_at < up.len && (rc = write_page(p, up.page_at)) != SLY_OK) { up.on = false; return IE_FLASH_WRITE; }
         up.on = false;
-        mb_aes_clear(&mb_upload_key);
+        sly_aes_clear(&sly_upload_key);
         if ((rc = finish(p)) != 0) { *mgmt = E_CORRUPT; return rc; }
     }
     rsp_n = 8;
@@ -545,43 +545,43 @@ static int image_upload(const mb_port_t* p, const mb_bcl_t* log, const req_t* q,
 }
 
 // test (confirm false): boot it next as a trial; confirm: it is good
-static int image_state(const mb_port_t* p, mb_bcl_t* log, const req_t* q, int* mgmt) {
+static int image_state(const sly_port_t* p, sly_bcl_t* log, const req_t* q, int* mgmt) {
     *mgmt = E_INVAL;
     if (!q->has_hash) return q->has_confirm && q->confirm ? 0 : IE_INVALID_HASH;   // "confirm what runs": nothing does
     if (q->hash_n != 32) return IE_INVALID_HASH;
-    static mb_slot_info_t in;
+    static sly_slot_info_t in;
     for (int i = 0; i < p->layout->n_slots; i++) {
-        if (mb_slot_role(p, i) == MB_ROLE_STAGE1 || mb_image_read_header(p, i, &in) != MB_OK ||
+        if (sly_slot_role(p, i) == SLY_ROLE_STAGE1 || sly_image_read_header(p, i, &in) != SLY_OK ||
             memcmp(in.hdr.sha256, q->hash, 32))
             continue;
-        mb_bcl_rec_t r = log->cur;
-        mb_slot_rec_t* s = &r.slot[i];
-        s->image_id = mb_image_id(&in.hdr);
-        s->bad_reason = MB_BAD_NONE;
+        sly_bcl_rec_t r = log->cur;
+        sly_slot_rec_t* s = &r.slot[i];
+        s->image_id = sly_image_id(&in.hdr);
+        s->bad_reason = SLY_BAD_NONE;
         if (q->confirm) {
-            s->state = MB_ST_GOOD;
+            s->state = SLY_ST_GOOD;
             s->tries_left = 0;
-            if (mb_slot_role(p, i) == MB_ROLE_AB) {
+            if (sly_slot_role(p, i) == SLY_ROLE_AB) {
                 r.active = (uint8_t)i;
                 if (in.hdr.security_version > r.min_security) r.min_security = in.hdr.security_version;
             }
         } else {
-            s->state = MB_ST_NEW;
-            s->tries_left = MB_DEFAULT_TRIES;
+            s->state = SLY_ST_NEW;
+            s->tries_left = CONFIG_TRIES;
         }
-        if (mb_bcl_commit(log, &r) != MB_OK) { *mgmt = E_UNKNOWN; return IE_FLASH_WRITE; }
+        if (sly_bcl_commit(log, &r) != SLY_OK) { *mgmt = E_UNKNOWN; return IE_FLASH_WRITE; }
         return 0;
     }
     *mgmt = E_NOENT;
     return IE_INVALID_HASH;
 }
 
-static int image_erase(const mb_port_t* p, const mb_bcl_t* log, const req_t* q, int* mgmt) {
+static int image_erase(const sly_port_t* p, const sly_bcl_t* log, const req_t* q, int* mgmt) {
     *mgmt = E_INVAL;
     int slot = q->has_slot ? (int)q->slot : update_slot(p, log);
-    bool active_good = slot == log->cur.active && log->cur.slot[slot].state == MB_ST_GOOD;
+    bool active_good = slot == log->cur.active && log->cur.slot[slot].state == SLY_ST_GOOD;
     if (!slot_ok_for_writes(p, slot) || active_good) { *mgmt = E_ACCESS; return IE_INVALID_SLOT; }
-    if (mb_slot_erase(p, slot, p->layout->slot[slot].size - MB_IMG_PAYLOAD_OFF) != MB_OK) { *mgmt = E_UNKNOWN; return IE_FLASH_ERASE; }
+    if (sly_slot_erase(p, slot, p->layout->slot[slot].size - SLY_IMG_PAYLOAD_OFF) != SLY_OK) { *mgmt = E_UNKNOWN; return IE_FLASH_ERASE; }
     if (up.on && up.slot == slot) up.on = false;
     rsp_n = 8;
     put_map(0);
@@ -591,7 +591,7 @@ static int image_erase(const mb_port_t* p, const mb_bcl_t* log, const req_t* q, 
 /* ---- dispatch ------------------------------------------------------------------- */
 static bool reset_after;
 
-static void handle(const mb_port_t* p, mb_bcl_t* log, bool locked, const uint8_t* m, uint32_t n) {
+static void handle(const sly_port_t* p, sly_bcl_t* log, bool locked, const uint8_t* m, uint32_t n) {
     if (n < 8) return;
     unsigned op = m[0] & 7u, version = (m[0] >> 3) & 3u;
     uint32_t len = (uint32_t)m[2] << 8 | m[3];
@@ -621,7 +621,7 @@ static void handle(const mb_port_t* p, mb_bcl_t* log, bool locked, const uint8_t
         case 6:                                         // MCUmgr parameters
             put_map(2);
             put_str("buf_size");
-            put_uint(MB_SMP_BUF);
+            put_uint(CONFIG_SMP_BUF);
             put_str("buf_count");
             put_uint(1);
             break;
@@ -667,7 +667,7 @@ static void handle(const mb_port_t* p, mb_bcl_t* log, bool locked, const uint8_t
 }
 
 /* ---- frames in ------------------------------------------------------------------ */
-static uint8_t pkt[MB_SMP_BUF + 4];
+static uint8_t pkt[CONFIG_SMP_BUF + 4];
 static uint32_t pkt_n;
 static bool pkt_open;
 
@@ -681,7 +681,7 @@ static int b64_val(int c) {
     return -1;
 }
 
-void mb_smp_frame(const mb_port_t* p, mb_bcl_t* log, bool locked, bool first) {
+void sly_smp_frame(const sly_port_t* p, sly_bcl_t* log, bool locked, bool first) {
     if (first) { pkt_n = 0; pkt_open = true; }
     bool bad = !pkt_open;                               // a continuation with no start: read past it
     uint32_t acc = 0;
@@ -712,4 +712,4 @@ void mb_smp_frame(const mb_port_t* p, mb_bcl_t* log, bool locked, bool first) {
     handle(p, log, locked, pkt + 2, want - 4);
 }
 
-#endif /* MB_FEAT_SMP */
+#endif /* CONFIG_SMP */

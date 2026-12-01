@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory(prefix="mu-tools-") as td:
     m.cmd_pack(args)
     h=m.image_file(args.output)[1]
     assert h["entry"]==0x20000000 and h["target"]=="rp2040"
-    # encrypted images: mb_enc.py against published vectors, then pack --encrypt / info / refusals
+    # encrypted images: sly_enc.py against published vectors, then pack --encrypt / info / refusals
     e=m.enc;H=bytes.fromhex
     assert e.aes_block(H("000102030405060708090a0b0c0d0e0f"),H("00112233445566778899aabbccddeeff"))==H("69c4e0d86a7b0430d8cdb78070b4c55a")
     assert e.aes_block(H("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"),H("00112233445566778899aabbccddeeff"))==H("8ea2b7ca516745bfeafc49904b496089")
@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory(prefix="mu-tools-") as td:
     except ValueError:pass
     else:raise AssertionError("an envelope for another key opened")
 
-    # LMS: mb_lms.py against the published vectors (tests/gen_lms.py output), then keygen / pack / sign / info
+    # LMS: sly_lms.py against the published vectors (tests/gen_lms.py output), then keygen / pack / sign / info
     import json, re
     L = m.lms
     vec = (ROOT / "tests/gen_lms.h").read_text()
@@ -79,7 +79,7 @@ with tempfile.TemporaryDirectory(prefix="mu-tools-") as td:
     with contextlib.redirect_stdout(io.StringIO()):
         m.cmd_keygen(types.SimpleNamespace(out=str(d / "pq"), force=False, type="lms", lms_height=5, lms_w=4))
     pq = json.loads((d / "pq.key").read_text())
-    assert pq["next"] == 0 and (d / "pq.key.tree").exists() and "MB_TRUSTED_LMS_KEYS" in (d / "pq_keys.h").read_text()
+    assert pq["next"] == 0 and (d / "pq.key.tree").exists() and "SLY_TRUSTED_LMS_KEYS" in (d / "pq_keys.h").read_text()
     assert "*.key.tree" in (d / ".gitignore").read_text().split()
     args.encrypt = None; args.key = str(d / "pq.key"); args.output = str(d / "pq.mimg")
     with contextlib.redirect_stdout(io.StringIO()): m.cmd_pack(args)

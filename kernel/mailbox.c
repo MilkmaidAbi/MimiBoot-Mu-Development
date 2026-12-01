@@ -1,6 +1,6 @@
 /*
  * MimiBoot - the RAM mailbox: what the running image leaves for the next boot
- * (format in mimiboot/mb_handoff.h)
+ * (format in mimiboot/sly_handoff.h)
  *
  * First thing on a boot, before the decision, the bootloader looks in the
  * handoff buffer of the image it started last (and, should the log not know,
@@ -17,36 +17,36 @@
 #include "sly/kernel.h"
 #include <string.h>
 
-#if !MB_FEAT_OS_HOOKS
-void mb_mailbox_take(const mb_port_t* p, const mb_bcl_rec_t* log) { (void)p; (void)log; }
-bool mb_mailbox_crashed(void) { return false; }
+#if !CONFIG_OS_HOOKS
+void sly_mailbox_take(const sly_port_t* p, const sly_bcl_rec_t* log) { (void)p; (void)log; }
+bool sly_mailbox_crashed(void) { return false; }
 #else
 
-mb_end_t mb_last_end;
-mb_control_request_t mb_mailbox_next;
+sly_end_t sly_last_end;
+sly_control_request_t sly_mailbox_next;
 static bool crashed;
 
 // The mailbox in one slot's image's buffer, if that image left one
-static bool take_from(const mb_port_t* p, int slot, mb_mailbox_t* m) {
-    mb_slot_info_t in;
-    mb_checking_slot = (uint8_t)slot;                   // a fault reading it is this slot's flash
-    int rc = mb_image_read_header(p, slot, &in);
-    mb_checking_slot = MB_SLOT_NONE;
-    if (rc != MB_OK || in.fmt != MB_FMT_NATIVE) return false;
-    const mb_image_hdr_t* h = &in.hdr;
-    if (!h->handoff_addr || h->handoff_size < MB_HANDOFF_V2_SIZE) return false;     // no room for one there
-    volatile mb_mailbox_t* ram = p->ram_ptr(h->handoff_addr, sizeof(*m));
-    if (!ram || ram->magic != MB_MAILBOX_MAGIC) return false;
+static bool take_from(const sly_port_t* p, int slot, sly_mailbox_t* m) {
+    sly_slot_info_t in;
+    sly_checking_slot = (uint8_t)slot;                   // a fault reading it is this slot's flash
+    int rc = sly_image_read_header(p, slot, &in);
+    sly_checking_slot = SLY_SLOT_NONE;
+    if (rc != SLY_OK || in.fmt != SLY_FMT_NATIVE) return false;
+    const sly_image_hdr_t* h = &in.hdr;
+    if (!h->handoff_addr || h->handoff_size < SLY_HANDOFF_V2_SIZE) return false;     // no room for one there
+    volatile sly_mailbox_t* ram = p->ram_ptr(h->handoff_addr, sizeof(*m));
+    if (!ram || ram->magic != SLY_MAILBOX_MAGIC) return false;
     memcpy(m, (const void*)ram, sizeof(*m));
-    if (m->image_id != mb_image_id(h)) return false;   // another image's (at the same address): not this one's to take
+    if (m->image_id != sly_image_id(h)) return false;   // another image's (at the same address): not this one's to take
     ram->magic = 0;                                     // used once, whatever else it holds
-    return m->version == MB_MAILBOX_VERSION && m->size == sizeof(*m) &&
-           mb_crc32(0, m, offsetof(mb_mailbox_t, crc)) == m->crc && m->end.reason <= MB_END_LOADER;
+    return m->version == SLY_MAILBOX_VERSION && m->size == sizeof(*m) &&
+           sly_crc32(0, m, offsetof(sly_mailbox_t, crc)) == m->crc && m->end.reason <= SLY_END_LOADER;
 }
 
 // The image that ran last left it: the log says which. When the log doesn't know
 // (a board whose log couldn't be written), every slot's image is asked.
-static bool take(const mb_port_t* p, const mb_bcl_rec_t* log, mb_mailbox_t* m) {
+static bool take(const sly_port_t* p, const sly_bcl_rec_t* log, sly_mailbox_t* m) {
     if (!p->ram_ptr || !p->retains_ram) return false;
     if (log->last_slot < p->layout->n_slots) return take_from(p, log->last_slot, m);
     for (int s = 0; s < p->layout->n_slots; s++)
@@ -54,27 +54,27 @@ static bool take(const mb_port_t* p, const mb_bcl_rec_t* log, mb_mailbox_t* m) {
     return false;
 }
 
-void mb_mailbox_take(const mb_port_t* p, const mb_bcl_rec_t* log) {
-    memset(&mb_last_end, 0, sizeof(mb_last_end));
-    memset(&mb_mailbox_next, 0, sizeof(mb_mailbox_next));
+void sly_mailbox_take(const sly_port_t* p, const sly_bcl_rec_t* log) {
+    memset(&sly_last_end, 0, sizeof(sly_last_end));
+    memset(&sly_mailbox_next, 0, sizeof(sly_mailbox_next));
     crashed = false;
     uint32_t cause = p->reset_cause ? p->reset_cause() : 0;
-    mb_mailbox_t m;
+    sly_mailbox_t m;
     if (take(p, log, &m)) {
-        mb_last_end = m.end;
-        mb_last_end.msg[sizeof(mb_last_end.msg) - 1] = 0;
-        mb_last_end.flags = MB_ENDF_NOTED;
-        crashed = m.end.reason == MB_END_PANIC || m.end.reason == MB_END_FAULT;
-        if (MB_FEAT_CONTROL && m.next.version) mb_mailbox_next = m.next;
+        sly_last_end = m.end;
+        sly_last_end.msg[sizeof(sly_last_end.msg) - 1] = 0;
+        sly_last_end.flags = SLY_ENDF_NOTED;
+        crashed = m.end.reason == SLY_END_PANIC || m.end.reason == SLY_END_FAULT;
+        if (CONFIG_CONTROL && m.next.version) sly_mailbox_next = m.next;
     } else {
-        mb_last_end.reason = (cause & MB_RESET_WATCHDOG) ? MB_END_WATCHDOG
-                           : (cause & MB_RESET_POWER)    ? MB_END_POWER_ON
-                           : (log->flags & MB_LF_HANDOVER) ? MB_END_LOADER
-                                                          : MB_END_UNKNOWN;
+        sly_last_end.reason = (cause & SLY_RESET_WATCHDOG) ? SLY_END_WATCHDOG
+                           : (cause & SLY_RESET_POWER)    ? SLY_END_POWER_ON
+                           : (log->flags & SLY_LF_HANDOVER) ? SLY_END_LOADER
+                                                          : SLY_END_UNKNOWN;
     }
-    if (crashed || (cause & MB_RESET_WATCHDOG)) mb_last_end.flags |= MB_ENDF_CRASH;
+    if (crashed || (cause & SLY_RESET_WATCHDOG)) sly_last_end.flags |= SLY_ENDF_CRASH;
 }
 
-bool mb_mailbox_crashed(void) { return crashed; }
+bool sly_mailbox_crashed(void) { return crashed; }
 
-#endif /* MB_FEAT_OS_HOOKS */
+#endif /* CONFIG_OS_HOOKS */

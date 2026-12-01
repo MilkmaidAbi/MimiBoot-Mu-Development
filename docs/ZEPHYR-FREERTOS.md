@@ -65,7 +65,7 @@ if (!boot_is_img_confirmed()) boot_write_img_confirmed();
 
 That sets `image_ok` in the image trailer at the end of the app's slot, and
 MimiBoot reads it: an image on trial whose trailer says `image_ok` is confirmed
-exactly as if it had called `mb_client_confirm()` (it becomes the active image and
+exactly as if it had called `sly_client_confirm()` (it becomes the active image and
 its security counter raises the rollback floor). An image signed with
 `imgtool sign --confirm` is confirmed from its first boot. Both magic layouts are
 understood (the default `BOOT_MAX_ALIGN` of 8, and the `{align, 14-byte}` form).

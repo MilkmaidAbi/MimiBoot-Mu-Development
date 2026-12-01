@@ -73,9 +73,9 @@ def main():
     hdr = "\n".join(gen.feature_macros(Config(db, "netduinoplus2")))
     for m in ("CONSOLE", "RECV", "CFG_FILE", "GRUB", "CONTROL", "SIGNATURES", "ANTI_ROLLBACK", "RAM_IMAGES", "HANDOFF",
               "CRASH_GUARD", "TRIAL_WATCHDOG", "AB_TRIAL", "IMG_NATIVE", "IMG_MCUBOOT", "IMG_RAW"):
-        check(f"#define MB_FEAT_{m} " in hdr, f"header defines MB_FEAT_{m}")
+        check(f"#define CONFIG_{m} " in hdr, f"header defines CONFIG_{m}")
     avr = "\n".join(gen.feature_macros(Config(db, "uno")))
-    check("#define MU_VERIFY 1" in avr and "#define MU_VERIFY_CRC32 1" in avr and "#define MU_TIMEOUT_MS 1000" in avr,
+    check("#define CONFIG_VERIFY 1" in avr and "#define CONFIG_VERIFY_CRC32 1" in avr and "#define CONFIG_TIMEOUT_MS 1000" in avr,
           "AVR choice macros")
 
     # layouts: every bare-metal board, aligned and non-overlapping (Layout.check runs inside plan)
@@ -114,29 +114,29 @@ def main():
             c.set(k, v)
         return gen.mcu_header(c, gen.mcu_layout(c), 8192), c
     h, c = header("nrf52840dk")
-    for want in ("#define MB_FLASH_BASE 0x00000000u", "#define MB_TIME_SYSTICK 0", "#define MB_VECTORS 0",
-                 "#define MB_NRF_BAUD 0x01d7e000u", "#define MB_NRF_UARTE 0", "#define MB_NRF_PAGE 4096u",
-                 "#define MB_UART_TX_PIN 6", "#define MB_LED_PIN 13", "#define MB_LED_ACTIVE_HIGH 0", "#define MB_VENDOR_NRF 1"):
+    for want in ("#define SLY_FLASH_BASE 0x00000000u", "#define SLY_TIME_SYSTICK 0", "#define SLY_VECTORS 0",
+                 "#define SLY_NRF_BAUD 0x01d7e000u", "#define SLY_NRF_UARTE 0", "#define SLY_NRF_PAGE 4096u",
+                 "#define SLY_UART_TX_PIN 6", "#define SLY_LED_PIN 13", "#define SLY_LED_ACTIVE_HIGH 0", "#define SLY_VENDOR_NRF 1"):
         check(want in h, f"nrf52840dk header: {want}")
     check("-fno-delete-null-pointer-checks" in gen.client_recipe(c, Path(".")), "client recipe: flash at 0")
     h, _ = header("xiao-nrf52840")
-    check("#define MB_UART_TX_PORT 1" in h and "#define MB_UART_TX_PIN 11" in h, "P1.11 -> port 1 pin 11")
+    check("#define SLY_UART_TX_PORT 1" in h and "#define SLY_UART_TX_PIN 11" in h, "P1.11 -> port 1 pin 11")
     h, _ = header("microbit")
-    check("#define MB_VECTORS 2" in h and "#define MB_RELAY_ADDR 0x20000000" in h and "#define MB_RAM_RESERVED 8u" in h,
+    check("#define SLY_VECTORS 2" in h and "#define SLY_RELAY_ADDR 0x20000000" in h and "#define SLY_RAM_RESERVED 8u" in h,
           "nRF51: relayed vectors, RAM word reserved")
     h, _ = header("nucleo-f030r8")
-    check("#define MB_VECTORS 1" in h and "#define MB_RAM_RESERVED 192u" in h and "#define MB_SYSMEM_ADDR" in h,
+    check("#define SLY_VECTORS 1" in h and "#define SLY_RAM_RESERVED 192u" in h and "#define SLY_SYSMEM_ADDR" in h,
           "STM32F0: remapped vectors, vector copy reserved")
     h, _ = header("arduino-zero")
     want_baud = round(65536 * (1 - 16 * 115200 / 8_000_000))
-    for want in (f"#define MB_SAMD_BAUD {want_baud}u", "#define MB_SAMD_SERCOM 0x42001c00u", "#define MB_SAMD_SERCOM_GCLK 25",
-                 "#define MB_SAMD_SERCOM_APB_BIT 7", "#define MB_SAMD_MUX 3", "#define MB_SAMD_RXPO 3", "#define MB_SAMD_TXPO 1",
-                 "#define MB_SAMD_ERASE 256u", "#define MB_UART_TX_PORT 1", "#define MB_UART_TX_PIN 22"):
+    for want in (f"#define SLY_SAMD_BAUD {want_baud}u", "#define SLY_SAMD_SERCOM 0x42001c00u", "#define SLY_SAMD_SERCOM_GCLK 25",
+                 "#define SLY_SAMD_SERCOM_APB_BIT 7", "#define SLY_SAMD_MUX 3", "#define SLY_SAMD_RXPO 3", "#define SLY_SAMD_TXPO 1",
+                 "#define SLY_SAMD_ERASE 256u", "#define SLY_UART_TX_PORT 1", "#define SLY_UART_TX_PIN 22"):
         check(want in h, f"arduino-zero header: {want}")
-    check("MB_SYSMEM_ADDR" not in h, "SAMD: no ROM loader")
+    check("SLY_SYSMEM_ADDR" not in h, "SAMD: no ROM loader")
     h, c = header("feather-m4")
-    for want in ("#define MB_VTOR_ALIGN 1024u", "#define MB_SAMD_SERCOM 0x43000400u", "#define MB_SAMD_SERCOM_GCLK 35",
-                 "#define MB_SAMD_SERCOM_APB_OFF 0x20u", "#define MB_SAMD_ERASE 8192u", "#define MB_NVIC_WORDS 5"):
+    for want in ("#define SLY_VTOR_ALIGN 1024u", "#define SLY_SAMD_SERCOM 0x43000400u", "#define SLY_SAMD_SERCOM_GCLK 35",
+                 "#define SLY_SAMD_SERCOM_APB_OFF 0x20u", "#define SLY_SAMD_ERASE 8192u", "#define SLY_NVIC_WORDS 5"):
         check(want in h, f"feather-m4 header: {want}")
     check(gen.mcuboot_hdr(c) == 0x400, "SAMD51: MCUboot header 0x400 (1 KB vector alignment)")
     c.set("IMG_MCUBOOT", True)
@@ -201,7 +201,7 @@ def main():
         st.finish_prompt("99999")
         check(st.cfg.values["BREAK_IN_MS"] == 500 and "outside" in st.message, "range enforced in the UI")
         st.select("SHELL_DIAG")
-        check("MB_FEAT_SHELL_DIAG" in st.help_text() and "md" in st.help_text(), "option details: macro and help")
+        check("CONFIG_SHELL_DIAG" in st.help_text() and "md" in st.help_text(), "option details: macro and help")
         # what else a change moves, before and after
         st.select("SHELL")
         check("also turns off" in st.help_text() and "uploads" in st.help_text(), "details preview the knock-on: uploads go with the shell")
@@ -448,11 +448,11 @@ def two_stage_checks(db):
     c3.set("TWO_STAGE", True)
     check(not any("protected store" in m for lvl, m in c3.problems()), "two-stage has the store")
     h = gen.mcu_header(cfg, lay, 0x3000, gen.STAGE0_OFF)
-    check("#define MB_FEAT_TWO_STAGE 1" in h and "#define MB_FEAT_CONSOLE 0" in h and "#define MB_FEAT_RECV 0" in h,
+    check("#define CONFIG_TWO_STAGE 1" in h and "#define CONFIG_CONSOLE 0" in h and "#define CONFIG_RECV 0" in h,
           "stage 0's header: two-stage on, console and uploads off")
-    check("#define MB_FEAT_ENC 0" in h, "stage 0's header: no decryption")
-    check("#define MB_FEAT_OS_HOOKS 0" in h, "stage 0's header: no OS hooks (it starts stage 1, not an OS)")
-    check("#define MB_FEAT_OS_HOOKS 1" in gen.mcu_header(cfg, lay, 0x3000), "OS hooks on by default")
+    check("#define CONFIG_ENCRYPTED_IMAGES 0" in h, "stage 0's header: no decryption")
+    check("#define CONFIG_OS_HOOKS 0" in h, "stage 0's header: no OS hooks (it starts stage 1, not an OS)")
+    check("#define CONFIG_OS_HOOKS 1" in gen.mcu_header(cfg, lay, 0x3000), "OS hooks on by default")
     small = Config(db, "nucleo-f103rb")
     check(small.effective("OS_HOOKS") and not small.effective("SHELL_DIAG"), "a 32 KB part: OS hooks on, diagnostics off")
     # encrypted images: a key, a valid one, no open memory dump, and a warning about the debug port
@@ -472,7 +472,7 @@ def two_stage_checks(db):
         check(not errs(c4), f"a good key, no dump: accepted ({errs(c4)})")
         check(any("debug port" in m for lvl, m in c4.problems() if lvl == "warn"), "warned about the debug port")
         h4 = gen.mcu_header(c4, lay, 0x3000)
-        check("#define MB_FEAT_ENC 1" in h4 and "#define MB_ENC_KEY {" + ",".join(["0xab"] * 32) + "}" in h4,
+        check("#define CONFIG_ENCRYPTED_IMAGES 1" in h4 and "#define SLY_ENC_KEY {" + ",".join(["0xab"] * 32) + "}" in h4,
               "the header carries the key")
         c5 = Config(db, "bluepill")                  # Cortex-M3: early-terminating multiplies
         for k, v in (("CONSOLE", True), ("SHELL", True), ("RECV", True), ("ENCRYPTED_IMAGES", True), ("ENC_KEY", str(good_key)), ("SHELL_DIAG", False)):
@@ -486,9 +486,9 @@ def two_stage_checks(db):
 
 def lms_key_file(path: Path, w: int = 4, ed: bool = False) -> Path:
     """a KEYS file with one LMS public key (H5, made from a fixed seed) and maybe an Ed25519 one"""
-    import mb_lms
-    lt, ot = mb_lms.lms_type_for(5, w)
-    pub, _ = mb_lms.public_from_seed(lt, ot, bytes(range(16)), bytes(range(32)))
+    import sly_lms
+    lt, ot = sly_lms.lms_type_for(5, w)
+    pub, _ = sly_lms.public_from_seed(lt, ot, bytes(range(16)), bytes(range(32)))
     path.write_text("# LMS\n" + pub.hex() + "\n" + ("cd" * 32 + "\n" if ed else ""))
     return path
 
@@ -505,9 +505,9 @@ def lms_checks(db, lay):
         check(c.effective("REQUIRE_SIGNATURE") and c.effective("KEYS"), "with LMS on, KEYS and required signatures need no Ed25519")
         check(not errs(c) and not any("LMS" in m for m in warns(c)), f"an LMS-only build: accepted ({errs(c)} {warns(c)})")
         h = gen.mcu_header(c, lay, 0x3000)
-        check("#define MB_FEAT_SIGNATURES 0" in h and "#define MB_FEAT_LMS 1" in h and "#define MB_TRUSTED_LMS_KEY_COUNT 1" in h,
+        check("#define CONFIG_SIGNATURES 0" in h and "#define CONFIG_LMS 1" in h and "#define SLY_TRUSTED_LMS_KEY_COUNT 1" in h,
               "the header: no Ed25519, LMS on, the key")
-        check("#define MB_LMS_SIG_MAX 2348" in h, "the upload buffer sized for the key (H5 / W4: 2348 bytes)")
+        check("#define SLY_LMS_SIG_MAX 2348" in h, "the upload buffer sized for the key (H5 / W4: 2348 bytes)")
         c.set("LMS", False)
         check(not c.effective("KEYS"), "LMS off and Ed25519 off: no keys at all")
         c.set("SIGNATURES", True)
@@ -526,7 +526,7 @@ def lms_checks(db, lay):
         c.set("S1_KEYS", str(lms_key_file(Path(td) / "s1.pub", w=8)))
         check(any("W8" in m for m in warns(c)), "a W8 stage-1 key: warned (stage 0 checks two copies every boot)")
         h = gen.mcu_header(c, lay, 0x3000)
-        check("#define MB_S1_LMS_KEY_COUNT 1" in h and "#define MB_LMS_SIG_MAX 2348" in h, "stage-1 LMS keys in the header")
+        check("#define SLY_S1_LMS_KEY_COUNT 1" in h and "#define SLY_LMS_SIG_MAX 2348" in h, "stage-1 LMS keys in the header")
 
 
 def build_all():
@@ -636,14 +636,14 @@ def build_variants():
 def lms_two_stage(db, out: Path) -> int:
     """Two-stage builds whose stage 0 checks stage 1 with LMS (the stage-1 copies signed with an
     LMS key by the build), with and without Ed25519 in the build"""
-    import mb_lms
+    import sly_lms
     from mu import build as mubuild
     sys.path.insert(0, str(ROOT / "tools"))
     import mbtool
     key = out / "s1-lms.key"
     if not key.exists():
-        mb_lms.generate(str(key), h=5, w=4)
-    pub = mb_lms.PrivateKey(str(key)).public
+        sly_lms.generate(str(key), h=5, w=4)
+    pub = sly_lms.PrivateKey(str(key)).public
     (out / "s1-lms.pub").write_text(pub.hex() + "\n")
     bad = 0
     for board in ("microbit", "nucleo-l476rg"):
@@ -657,7 +657,7 @@ def lms_two_stage(db, out: Path) -> int:
                 info = mubuild.build(cfg, out / name, log=lambda *a: None)
                 img = (out / name / "stage1-s1a.img").read_bytes()
                 h = mbtool.parse_header(img)
-                ok = h["flags"] & mbtool.F_LMS and mb_lms.verify(pub, img[:mbtool.SIGNED_BYTES], mbtool.lms_sig_of(img))
+                ok = h["flags"] & mbtool.F_LMS and sly_lms.verify(pub, img[:mbtool.SIGNED_BYTES], mbtool.lms_sig_of(img))
                 print(f"  {name:32} stage 0 {info['stage0_used']} B, stage 1 {info['flash_used']} B, "
                       f"s1a LMS signature {'OK' if ok else 'BAD'}")
                 bad += 0 if ok else 1

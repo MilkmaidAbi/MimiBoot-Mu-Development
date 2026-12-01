@@ -42,13 +42,13 @@ More images to boot from menu/config entries: a test build, a second OS, a facto
 
 default **on**; off on STM32/nRF/SAMD; needs `LAYOUT!=single`. (full core)
 
-A new A/B image gets a few boots to call mb_client_confirm(); if it doesn't, the bootloader goes back to the previous good image.
+A new A/B image gets a few boots to call sly_client_confirm(); if it doesn't, the bootloader goes back to the previous good image.
 
 Off: new images are trusted once their checks pass (right for stock Zephyr, FreeRTOS, Arduino firmware that knows nothing about MimiBoot).
 
 Off by default on bare-metal MCUs. The console's 'confirm' command confirms by hand.
 
-C macro: `MB_FEAT_AB_TRIAL`
+C macro: `CONFIG_AB_TRIAL`
 
 ### `TRIES`: Trial boots before rollback
 
@@ -56,7 +56,7 @@ default **3**; 1..20; needs `AB_TRIAL`. (full core)
 
 How many times an unconfirmed update is started before it is marked bad.
 
-C macro: `MB_DEFAULT_TRIES`
+C macro: `CONFIG_TRIES`
 
 ### `TRIAL_WATCHDOG`: Watchdog during trial boots
 
@@ -66,7 +66,7 @@ Arm the watchdog before starting a trial image, so a hang also counts as a faile
 
 STM32 and nRF: the watchdog can't be stopped once started, so the app must keep refreshing it forever. Off by default on bare-metal MCUs.
 
-C macro: `MB_FEAT_TRIAL_WATCHDOG`
+C macro: `CONFIG_TRIAL_WATCHDOG`
 
 ### `TRIAL_MS`: Trial watchdog timeout (ms)
 
@@ -74,7 +74,7 @@ default **15000**; 1000..30000; needs `TRIAL_WATCHDOG`. (full core)
 
 Images can override it in their header (mbtool pack --trial-ms).
 
-C macro: `MB_DEFAULT_TRIAL_MS`
+C macro: `CONFIG_TRIAL_MS`
 
 ### `CRASH_GUARD`: Crash-loop guard
 
@@ -82,7 +82,7 @@ default **on**; needs `LAYOUT!=single`; cost ~160 B on nucleo-f411re. (full core
 
 After several watchdog resets in a row of a confirmed image, boot the other good image (or golden) instead. Needs somewhere to fall back to, so not with a single slot.
 
-C macro: `MB_FEAT_CRASH_GUARD`
+C macro: `CONFIG_CRASH_GUARD`
 
 ### `ANTI_ROLLBACK`: Anti-rollback (security version floor)
 
@@ -90,7 +90,7 @@ default **on**; cost ~284 B on nucleo-f411re. (full core)
 
 Once an image with security version N is confirmed, A/B images below N are refused, so nobody can reinstall an old vulnerable build.
 
-C macro: `MB_FEAT_ANTI_ROLLBACK`
+C macro: `CONFIG_ANTI_ROLLBACK`
 
 ## Image formats
 
@@ -102,7 +102,7 @@ default **on**. (full core)
 
 The MIMG header: name, version, SHA-256, optional Ed25519 signature, anti-rollback counter, handoff address. The full-featured format.
 
-C macro: `MB_FEAT_IMG_NATIVE`
+C macro: `CONFIG_IMG_NATIVE`
 
 ### `IMG_MCUBOOT`: Zephyr / MCUboot images (imgtool, west sign)
 
@@ -116,7 +116,7 @@ MuConfigurator writes a devicetree overlay (zephyr-partitions.overlay) so the Ze
 
 A Zephyr app confirms itself MCUboot's way (boot_write_img_confirmed(), the image_ok flag in the slot's trailer): MimiBoot honours that. Not supported: encrypted images, 'pure' signatures, MCUboot swap modes, mcumgr uploads.
 
-C macro: `MB_FEAT_IMG_MCUBOOT`
+C macro: `CONFIG_IMG_MCUBOOT`
 
 ### `IMG_RAW`: Raw firmware (FreeRTOS, bare metal, Arduino .bin)
 
@@ -128,7 +128,7 @@ No metadata means no integrity check: the bootloader only sanity-checks the stac
 
 Prefer wrapping it (mbtool pack, link at slot + 0x1000) when you can.
 
-C macro: `MB_FEAT_IMG_RAW`
+C macro: `CONFIG_IMG_RAW`
 
 ### `RAM_IMAGES`: RAM images
 
@@ -136,7 +136,7 @@ default **on**; cost ~544 B on nucleo-f411re. (full core)
 
 Images that are copied to RAM, checked there and started there, and the console's 'ramboot' (try an image without touching flash). The RP2040 port needs this (it can't remap XIP slots).
 
-C macro: `MB_FEAT_RAM_IMAGES`
+C macro: `CONFIG_RAM_IMAGES`
 
 ## Checks and security
 
@@ -154,7 +154,7 @@ never: header checks only. Images uploaded through MimiBoot (mbtool, the client 
 
 'Refuse unsigned images' needs every-boot.
 
-C macro: `MB_BOOT_VERIFY`
+C macro: `CONFIG_BOOT_VERIFY`
 
 ### `SIGNATURES`: Ed25519 signatures
 
@@ -162,7 +162,7 @@ default **on**; cost ~5.5 KB on nucleo-f411re. (full core)
 
 Verify image signatures against the public keys compiled in (KEYS). About 6 KB of code; checks take ~100-500 ms on a Cortex-M at reset clocks.
 
-C macro: `MB_FEAT_SIGNATURES`
+C macro: `CONFIG_SIGNATURES`
 
 ### `ECDSA`: ECDSA P-256 signatures as well
 
@@ -172,7 +172,7 @@ Also accept images signed with ECDSA P-256: MimiBoot images signed with a P-256 
 
 Put the P-256 public keys (128 hex digits) in the KEYS file next to any Ed25519 ones. The arithmetic is micro-ecc v1.2 (BSD), about 5 KB; a check takes longer than Ed25519 on the small cores.
 
-C macro: `MB_FEAT_ECDSA`
+C macro: `CONFIG_ECDSA`
 
 ### `LMS`: LMS signatures (hash-based, post-quantum)
 
@@ -182,7 +182,7 @@ Accept images signed with LMS (RFC 8554, NIST SP 800-208): a signature scheme bu
 
 LMS keys are stateful: each signature uses up one of the key's one-time keys. mbtool keeps count in the key file and saves it before a signature leaves; never copy that file or sign from two machines with it. The board side only verifies: about 2 KB of code (no Ed25519 needed), no extra RAM at boot (the signature is read from flash as it is checked), plus one signature-sized buffer (1.3-3 KB) for uploads. A check is ~600 SHA-256 blocks with W4 keys (the default), ~4400 with W8. Console unlock, signed configs and revocation statements stay Ed25519.
 
-C macro: `MB_FEAT_LMS`
+C macro: `CONFIG_LMS`
 
 ### `REQUIRE_SIGNATURE`: Refuse unsigned images (secure boot)
 
@@ -190,7 +190,7 @@ default **off**; needs `SIGNATURES` or `LMS`. (full core)
 
 Only images signed by one of KEYS boot. Needs KEYS, and the hash on every boot.
 
-C macro: `MB_REQUIRE_SIGNATURE`
+C macro: `CONFIG_REQUIRE_SIGNATURE`
 
 ### `KEYS`: Trusted public keys file
 
@@ -212,15 +212,15 @@ Images can travel encrypted: 'mbtool pack --encrypt <board.pub>' (or imgtool's E
 
 The decryption key is compiled in (ENC_KEY): every board built from the binary shares it, and it is only as safe as the bootloader's flash. Lock the debug port (DEBUG_LOCK on nRF, read protection from 'mbtool provision' elsewhere), and don't leave the 'md' memory dump open to anyone (SHELL_DIAG needs CONSOLE_AUTH here). On a Cortex-M3 (STM32F1/F2) the key check's timing depends on the key (its multiplies end early on small numbers), so there CONSOLE_AUTH is required. About 3.5 KB of code (AES, X25519, HMAC/HKDF), 0.5 KB of RAM.
 
-C macro: `MB_FEAT_ENC`
+C macro: `CONFIG_ENCRYPTED_IMAGES`
 
 ### `BOOT_RECORD`: Boot record for the app (measured boot)
 
 default **off**; cost ~372 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
 
-Right before starting an image that asks for it (an MB_BOOT_RECORD_BUFFER in its RAM, see mimiboot/mb_record.h), MimiBoot writes what held on this boot: signature verified and with which key, payload hashed, trial or not, the rollback floor, the payload hash, the SHA-256 of the bootloader's own image and a measurement binding the two with the image header. A server that knows both builds can recompute the measurement. It is a report the image can pass on, not attestation: nothing in it is signed by the device. Costs about 0.4 KB, and hashing the bootloader takes a few milliseconds on each boot of an image that asks.
+Right before starting an image that asks for it (an SLY_BOOT_RECORD_BUFFER in its RAM, see mimiboot/sly_record.h), MimiBoot writes what held on this boot: signature verified and with which key, payload hashed, trial or not, the rollback floor, the payload hash, the SHA-256 of the bootloader's own image and a measurement binding the two with the image header. A server that knows both builds can recompute the measurement. It is a report the image can pass on, not attestation: nothing in it is signed by the device. Costs about 0.4 KB, and hashing the bootloader takes a few milliseconds on each boot of an image that asks.
 
-C macro: `MB_FEAT_BOOT_RECORD`
+C macro: `CONFIG_BOOT_RECORD`
 
 ### `ENC_KEY`: Decryption key file (mbtool keygen --type x25519)
 
@@ -236,7 +236,7 @@ The boot config decides what boots and with which arguments, so on a locked-down
 
 On chips with the protected floor store (nRF, PROTECTED_FLOOR) an older signed config can't come back once a newer one was used. The console's 'default' command and the app library can't change a signed config; 'cfg reset' goes back to the built-in entries.
 
-C macro: `MB_FEAT_CFG_SIGNED`
+C macro: `CONFIG_CFG_SIGNED`
 
 ### `FAULT_HARDENING`: Harden the boot decision against glitches
 
@@ -246,7 +246,7 @@ Makes a voltage or clock glitch that skips one instruction much less likely to s
 
 It doesn't make the chip glitch-proof (that takes hardware countermeasures), and costs a few hundred bytes.
 
-C macro: `MB_FEAT_FAULT_HARDENING`
+C macro: `CONFIG_FAULT_HARDENING`
 
 ### `CONSOLE_AUTH`: Console commands that change things need a signed unlock
 
@@ -256,7 +256,7 @@ Until someone answers the 'unlock' challenge with a key from UNLOCK_KEYS, the co
 
 Five wrong answers lock the console until the next reset. On nRF the challenge comes from the hardware RNG; on other chips it is derived from the boot count and the clock (weaker: see docs/SECURITY.md).
 
-C macro: `MB_FEAT_CONSOLE_AUTH`
+C macro: `CONFIG_CONSOLE_AUTH`
 
 ### `UNLOCK_KEYS`: Console unlock keys file
 
@@ -274,7 +274,7 @@ Protection also holds while a debugger is attached (DISABLEINDEBUG cleared); fla
 
 Other chips lock their bootloader with persistent fuses or option bytes instead: mbtool provision prints the commands.
 
-C macro: `MB_FEAT_BOOT_LOCK`
+C macro: `CONFIG_BOOT_LOCK`
 
 ### `LOCK_GOLDEN`: Lock the golden (recovery) slot too
 
@@ -282,7 +282,7 @@ default **on**; needs `BOOT_LOCK`, `LAYOUT=ab+golden`. (full core; builds: STM32
 
 With the bootloader's flash lock on, also write-protect the golden slot until reset, so a compromised app can't erase or replace the image the board falls back to. A new golden image is still installed through MimiBoot itself (console 'recv g force', mbtool), which runs before the lock; the app library can no longer write it.
 
-C macro: `MB_FEAT_LOCK_GOLDEN`
+C macro: `CONFIG_LOCK_GOLDEN`
 
 ### `PROTECTED_FLOOR`: Keep the rollback floors in the locked region
 
@@ -292,7 +292,7 @@ The anti-rollback floor and the newest golden version are kept in the last 4 KB 
 
 Costs one 4 KB page of the bootloader region (room for 256 raises).
 
-C macro: `MB_FEAT_PROTECTED_FLOOR`
+C macro: `CONFIG_PROTECTED_FLOOR`
 
 ### `DEBUG_LOCK`: Keep the debug port closed
 
@@ -302,7 +302,7 @@ On nRF52 parts with the newer APPROTECT (most built since 2021), debug access is
 
 Recovering a locked chip takes a full erase (nrfjprog --recover), which also removes the bootloader. Older nRF52 silicon and the nRF51 are locked with UICR alone: mbtool provision prints the command.
 
-C macro: `MB_FEAT_DEBUG_LOCK`
+C macro: `CONFIG_DEBUG_LOCK`
 
 ## Console, menu and upload
 
@@ -314,7 +314,7 @@ default **on**; cost ~16.7 KB on nucleo-f411re. (full core)
 
 USB (RP) or UART (STM32, nRF, SAMD) text console with the boot menu. Without it, a board with nothing bootable falls back to the chip's ROM loader (RP, STM32; nRF and SAMD have none and wait for a debugger).
 
-C macro: `MB_FEAT_CONSOLE`
+C macro: `CONFIG_CONSOLE`
 
 ### `SHELL`: Command line (ls, boot, confirm, recv, erase, cfg ...)
 
@@ -322,7 +322,7 @@ default **on**; needs `CONSOLE`; cost ~13.3 KB on nucleo-f411re. (full core)
 
 The console's command line ('c' in the menu). Off: the menu alone (pick an entry, edit its args, reboot). Uploads need it.
 
-C macro: `MB_FEAT_SHELL`
+C macro: `CONFIG_SHELL`
 
 ### `SHELL_DIAG`: Diagnostic commands (md memory dump, sha, log, layout, keys)
 
@@ -330,7 +330,7 @@ default **on**; needs `SHELL`; cost ~2.3 KB on nucleo-f411re. (full core)
 
 Handy on the bench. Turn off for products: 'md' reads any flash or RAM the bootloader can see.
 
-C macro: `MB_FEAT_SHELL_DIAG`
+C macro: `CONFIG_SHELL_DIAG`
 
 ### `RECV`: Image upload over the console (mbtool install / ota / ramboot)
 
@@ -338,7 +338,7 @@ default **on**; needs `SHELL`; cost ~1.8 KB on nucleo-f411re. (full core)
 
 Receive images in CRC-checked frames and write them to a slot.
 
-C macro: `MB_FEAT_RECV`
+C macro: `CONFIG_RECV`
 
 ### `CONSOLE_USB`: Console over native USB (CDC serial port) instead of the UART
 
@@ -346,7 +346,7 @@ default **off**; needs `CONSOLE`. (full core; builds: STM32/nRF/SAMD)
 
 The menu, command line, uploads and SMP over the chip's own USB port, as a serial port the host sees with no driver: for boards whose only connection is USB (Feather M0/M4, Trinket M0, XIAO). TinyUSB (MIT, vendored unmodified) does the USB; the 48 MHz it needs comes from the DFLL locked to the host (no crystal). USB comes up only when the console is wanted: the button, nothing bootable, or the app asking for the menu (there's no key-at-reset break-in over USB), and is taken down completely before an image starts. About 8 KB. Built only: not run on a board yet.
 
-C macro: `MB_CONSOLE_USB`
+C macro: `CONFIG_CONSOLE_USB`
 
 ### `USB_VID`: USB vendor ID (decimal; 4617 = 0x1209, pid.codes)
 
@@ -354,7 +354,7 @@ default **4617**; 1..65535; needs `CONSOLE_USB`. (full core; builds: STM32/nRF/S
 
 With USB_PID the identity the host sees. The default 0x1209:0x0001 is pid.codes' test ID: fine on the bench, not for a product (pid.codes gives open-source projects their own PID for free).
 
-C macro: `MB_USB_VID`
+C macro: `CONFIG_USB_VID`
 
 ### `USB_PID`: USB product ID (decimal)
 
@@ -362,7 +362,7 @@ default **1**; 1..65535; needs `CONSOLE_USB`. (full core; builds: STM32/nRF/SAMD
 
 See USB_VID.
 
-C macro: `MB_USB_PID`
+C macro: `CONFIG_USB_PID`
 
 ### `SMP`: mcumgr / SMP on the console (Zephyr's update tools)
 
@@ -372,7 +372,7 @@ Speak the Simple Management Protocol on the console's UART, the subset MCUboot's
 
 "image" 0 means the A/B slot an update goes to, "image" N the Nth slot (as in MCUboot's direct upload). Golden is never written over SMP. With CONSOLE_AUTH, writes need the console unlocked. About 4 KB of code and SMP_BUF + 1.5 KB of RAM.
 
-C macro: `MB_FEAT_SMP`
+C macro: `CONFIG_SMP`
 
 ### `SMP_BUF`: SMP packet buffer (bytes)
 
@@ -380,7 +380,7 @@ default **1024**; 256..4096; needs `SMP`. (full core)
 
 The largest SMP message the board takes (told to clients as buf_size). Bigger uploads faster, costs RAM.
 
-C macro: `MB_SMP_BUF`
+C macro: `CONFIG_SMP_BUF`
 
 ### `CFG_FILE`: Boot config file in flash (entries, args, default, timeout)
 
@@ -390,13 +390,13 @@ A small GRUB-ish text config kept in two flash sectors (atomic updates). Without
 
 Off by default on bare-metal MCUs: on STM32F2/F4/F7 it costs two extra erase sectors (64-128 KB each); elsewhere 8-16 KB.
 
-C macro: `MB_FEAT_CFG_FILE`
+C macro: `CONFIG_CFG_FILE`
 
 ### `GRUB`: GRUB-style menuentry syntax
 
 default **on**; needs `CFG_FILE`. (full core)
 
-C macro: `MB_FEAT_GRUB`
+C macro: `CONFIG_GRUB`
 
 ### `MENU_SECS`: Boot menu countdown (s)
 
@@ -404,7 +404,7 @@ default **10**; 1..600; needs `CONSOLE`. (full core)
 
 How long the menu waits before booting the default entry, unless the config file says otherwise.
 
-C macro: `MB_MENU_SECS`
+C macro: `CONFIG_MENU_SECS`
 
 ### `BREAK_IN_MS`: UART break-in window after reset (ms)
 
@@ -412,7 +412,7 @@ default **300**; 0..5000; needs `CONSOLE`. (full core; builds: STM32/nRF/SAMD)
 
 Any key on the console UART within this window opens the menu (like U-Boot's autoboot delay). 0: only the button / OS requests open it, and boots don't wait at all.
 
-C macro: `MB_BREAK_IN_MS`
+C macro: `CONFIG_BREAK_IN_MS`
 
 ## Handoff and OS hooks
 
@@ -424,15 +424,15 @@ default **on**; cost ~1.7 KB on nucleo-f411re. (full core)
 
 A checksummed block the image finds at the address its header names: which slot and entry it was started from, the args, why the chip reset.
 
-C macro: `MB_FEAT_HANDOFF`
+C macro: `CONFIG_HANDOFF`
 
 ### `CONTROL`: OS control service (reboot into menu / entry / slot / flash mode)
 
 default **on**; cost ~704 B on nucleo-f411re. (full core)
 
-Lets a running OS queue a versioned request (mb_client_request) that the bootloader consumes on the next boot.
+Lets a running OS queue a versioned request (sly_client_request) that the bootloader consumes on the next boot.
 
-C macro: `MB_FEAT_CONTROL`
+C macro: `CONFIG_CONTROL`
 
 ### `OS_HOOKS`: OS hooks: how the last run ended, the RAM mailbox, handoff v2
 
@@ -444,7 +444,7 @@ And before it resets, the running OS can leave a note in its handoff buffer: why
 
 RAM survives a reset but not a power cut: a lost note means a normal boot, and requests that must survive power loss go to the boot log in flash (the client library picks). Needs the image's handoff buffer at its full size (images built with this MimiBoot's headers have it).
 
-C macro: `MB_FEAT_OS_HOOKS`
+C macro: `CONFIG_OS_HOOKS`
 
 ### `SCRUB_RAM`: Wipe the bootloader's RAM before handing over
 
@@ -452,7 +452,7 @@ default **off**; cost ~16 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD
 
 On the way out the bootloader zeroes its own RAM region (its data, boot log copy, config text, stack) from registers only, then jumps: the image starts with nothing of the bootloader left in RAM. The handoff block lives in the image's RAM and survives. Costs a few microseconds.
 
-C macro: `MB_FEAT_SCRUB_RAM`
+C macro: `CONFIG_SCRUB_RAM`
 
 ## Board hardware
 
@@ -462,7 +462,7 @@ Console speed and whether the bootloader uses the board's LED and button.
 
 default **115200**; 9600..1000000. (builds: STM32/nRF/SAMD, AVR)
 
-C macro: `MB_UART_BAUD`
+C macro: `CONFIG_BAUD`
 
 ### `BOARD_LED`: Use the board LED (lit while the bootloader waits for a key)
 
@@ -470,7 +470,7 @@ default **on**; cost ~64 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
 
 Off: the bootloader never touches the LED pin.
 
-C macro: `MB_FEAT_LED`
+C macro: `CONFIG_BOARD_LED`
 
 ### `BOARD_BUTTON`: Board button opens the menu
 
@@ -478,7 +478,7 @@ default **on**; cost ~112 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD
 
 Off: the bootloader never reads the button pin (the UART break-in and OS requests still work).
 
-C macro: `MB_FEAT_BUTTON`
+C macro: `CONFIG_BOARD_BUTTON`
 
 ## Bootloader region
 
@@ -504,7 +504,7 @@ Split MimiBoot in two. Stage 0 is small and never changes: it checks the two sta
 
 The build makes stage0.bin, stage1-s1a.img, stage1-s1b.img and mimiboot.bin (stage 0 + stage 1 in s1a: what goes on a new board). Stage-1 images are signed with STAGE1_SIGN_KEY and checked against S1_KEYS, separate from the app keys.
 
-C macro: `MB_FEAT_TWO_STAGE`
+C macro: `CONFIG_TWO_STAGE`
 
 ### `STAGE1_SIZE`: Size of each stage-1 copy (auto / e.g. 64K)
 
@@ -546,13 +546,13 @@ default **on**; cost ~1012 B on uno. (AVR Lite)
 
 Speaks the protocol of Arduino's own bootloader, so the IDE / avrdude upload unchanged.
 
-C macro: `MU_FEAT_STK500`
+C macro: `CONFIG_STK500`
 
 ### `EEPROM_RW`: EEPROM read/write over STK500 (avrdude -U eeprom:...)
 
 default **on**; needs `STK500`; cost ~60 B on uno. (AVR Lite)
 
-C macro: `MU_FEAT_EEPROM`
+C macro: `CONFIG_EEPROM_RW`
 
 ### `ENTRY`: When to listen for an upload
 
@@ -562,13 +562,13 @@ reset-pin: only after an external reset (reset button, or the IDE pulsing DTR). 
 
 every-reset: every reset waits the timeout first.
 
-C macro: `MU_ENTRY`
+C macro: `CONFIG_ENTRY`
 
 ### `TIMEOUT_MS`: Upload wait (ms, a watchdog period)
 
 default **1000**; one of `250`, `500`, `1000`, `2000`, `4000`, `8000`; needs `STK500`. (AVR Lite)
 
-C macro: `MU_TIMEOUT_MS`
+C macro: `CONFIG_TIMEOUT_MS`
 
 ### `VERIFY`: Check the app before starting it
 
@@ -580,67 +580,67 @@ Apps flashed some other way (ISP) have no record and start as before.
 
 none: no check, smallest build.
 
-C macro: `MU_VERIFY`
+C macro: `CONFIG_VERIFY`
 
 ### `NOAPP_STAY`: No (valid) app: stay in the bootloader
 
 default **on**; needs `STK500`; cost ~-72 B on uno. (AVR Lite)
 
-C macro: `MU_FEAT_NOAPP_STAY`
+C macro: `CONFIG_NOAPP_STAY`
 
-### `APP_REQUEST`: Apps can reboot into the bootloader (mu_enter_bootloader())
+### `APP_REQUEST`: Apps can reboot into the bootloader (sly_micro_enter_bootloader())
 
 default **on**; needs `STK500`; cost ~20 B on uno. (AVR Lite)
 
-C macro: `MU_FEAT_APP_REQUEST`
+C macro: `CONFIG_APP_REQUEST`
 
 ### `LITE_HANDOFF`: Boot handoff (reset cause in r2 + GPIOR0-2)
 
 default **on**. (AVR Lite)
 
-MCUSR in r2 (Optiboot convention) and MimiBoot flags in GPIOR0..2; read with mu_handoff().
+MCUSR in r2 (Optiboot convention) and MimiBoot flags in GPIOR0..2; read with sly_micro_handoff().
 
-C macro: `MU_FEAT_HANDOFF`
+C macro: `CONFIG_LITE_HANDOFF`
 
-### `LITE_TRIAL`: Trial boots: a new upload must call mu_confirm()
+### `LITE_TRIAL`: Trial boots: a new upload must call sly_micro_confirm()
 
 default **off**; needs `VERIFY=crc32`; cost ~78 B on uno. (AVR Lite)
 
-After an upload the app runs under the watchdog; if it resets MU_TRIAL_TRIES times without calling mu_confirm(), the bootloader stops starting it and waits for a new upload.
+After an upload the app runs under the watchdog; if it resets CONFIG_LITE_TRIES times without calling sly_micro_confirm(), the bootloader stops starting it and waits for a new upload.
 
 Off by default: ordinary sketches never confirm.
 
-C macro: `MU_FEAT_TRIAL`
+C macro: `CONFIG_LITE_TRIAL`
 
 ### `LITE_TRIES`: Trial boots before giving up
 
 default **3**; 1..15; needs `LITE_TRIAL`. (AVR Lite)
 
-C macro: `MU_TRIAL_TRIES`
+C macro: `CONFIG_LITE_TRIES`
 
-### `SPM_API`: Flash-write service for apps (mu_spm(): OTA, data in flash)
+### `SPM_API`: Flash-write service for apps (sly_micro_spm(): OTA, data in flash)
 
 default **off**; cost ~96 B on uno. (AVR Lite)
 
 A fixed jump table at the end of flash: apps call the bootloader's SPM routine to erase/write their own flash pages (AVR only allows SPM from the boot section).
 
-C macro: `MU_FEAT_SPM_API`
+C macro: `CONFIG_SPM_API`
 
 ### `STAGED_UPDATE`: Staged updates (app writes a new image to upper flash, bootloader installs it)
 
 default **off**; needs `SPM_API`, `VERIFY=crc32`. (AVR Lite)
 
-The running app stores a new image in the top half of the app area (mu_spm), then calls mu_stage_commit(len, crc32) and reboots.
+The running app stores a new image in the top half of the app area (sly_micro_spm), then calls sly_micro_stage_commit(len, crc32) and reboots.
 
 The bootloader checks the CRC, copies it over the app (resumes after a power cut) and records it.
 
-C macro: `MU_FEAT_STAGED`
+C macro: `CONFIG_STAGED_UPDATE`
 
 ### `LED`: Blink the board LED while the bootloader listens
 
 default **on**; cost ~18 B on uno. (AVR Lite)
 
-C macro: `MU_FEAT_LED`
+C macro: `CONFIG_LED`
 
 ## Build output
 

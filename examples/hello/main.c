@@ -13,12 +13,12 @@
  */
 #include <stdio.h>
 #include "pico/stdlib.h"
-#include "client/mb_client.h"
+#include "client/sly_client.h"
 #include "soc/raspberrypi/rp2350/rp2350.h"
 #include "slyvixen/handoff.h"
 #include "hardware/watchdog.h"
 
-MB_HANDOFF_BUFFER;              // MimiBoot writes the boot info here; mbtool finds it in the ELF
+SLY_HANDOFF_BUFFER;              // MimiBoot writes the boot info here; mbtool finds it in the ELF
 
 static const char* state_name(int s) {
     static const char* n[] = { "empty", "NEW", "TRIAL", "GOOD", "BAD" };
@@ -26,28 +26,28 @@ static const char* state_name(int s) {
 }
 
 static void status(void) {
-    mb_client_status_t st;
-    if (mb_client_status(&st) != MB_OK) { printf("status: can't read the boot log\n"); return; }
+    sly_client_status_t st;
+    if (sly_client_status(&st) != SLY_OK) { printf("status: can't read the boot log\n"); return; }
 #if defined(__riscv)
     printf("running on Hazard3 (RISC-V)\n");
 #else
     printf("running on Cortex-M33 (Arm)\n");
 #endif
-    const mb_handoff_t* h = mb_client_handoff();
+    const sly_handoff_t* h = sly_client_handoff();
     if (h) printf("handoff: slot %s, entry '%s', kind %u, MimiBoot %lu.%lu, args \"%s\"\n", h->slot_name, h->entry_name, h->kind,
-                  (unsigned long)MB_VERSION_MAJOR(h->loader_version), (unsigned long)MB_VERSION_MINOR(h->loader_version), h->args);
-    else printf("no handoff this boot; args from flash: \"%s\"\n", mb_client_args());
-    if (st.slot == MB_SLOT_NONE) { printf("not running from a slot (RAM image, or flashed directly)\n"); return; }
+                  (unsigned long)SLY_VERSION_MAJOR(h->loader_version), (unsigned long)SLY_VERSION_MINOR(h->loader_version), h->args);
+    else printf("no handoff this boot; args from flash: \"%s\"\n", sly_client_args());
+    if (st.slot == SLY_SLOT_NONE) { printf("not running from a slot (RAM image, or flashed directly)\n"); return; }
     printf("slot %s: \"%s\" v%lu.%lu.%lu, security %lu (floor %lu), %s, %d tries left, active %s, strikes %d\n",
-           mb_slot_name(&mb_rp2350_port, st.slot), st.name, (unsigned long)MB_VERSION_MAJOR(st.version),
-           (unsigned long)MB_VERSION_MINOR(st.version), (unsigned long)MB_VERSION_PATCH(st.version), (unsigned long)st.security_version,
-           (unsigned long)st.min_security, state_name(st.state), st.tries_left, mb_slot_name(&mb_rp2350_port, st.active), st.strikes);
+           sly_slot_name(&sly_rp2350_port, st.slot), st.name, (unsigned long)SLY_VERSION_MAJOR(st.version),
+           (unsigned long)SLY_VERSION_MINOR(st.version), (unsigned long)SLY_VERSION_PATCH(st.version), (unsigned long)st.security_version,
+           (unsigned long)st.min_security, state_name(st.state), st.tries_left, sly_slot_name(&sly_rp2350_port, st.active), st.strikes);
 }
 
 int main(void) {
     stdio_init_all();
-    mb_client_init(&mb_rp2350_port);
-    mb_client_set_handoff(&mb_handoff);          // first thing: take it before anything reuses that RAM
+    sly_client_init(&sly_rp2350_port);
+    sly_client_set_handoff(&sly_handoff);          // first thing: take it before anything reuses that RAM
     for (int i = 0; i < 30 && !stdio_usb_connected(); i++) sleep_ms(100);
     printf("\nhello from the MimiBoot example%s\n", watchdog_caused_reboot() ? " (after a watchdog reset)" : "");
     status();
@@ -57,7 +57,7 @@ int main(void) {
         watchdog_update();                       // a trial boot runs under the watchdog until it confirms
 #ifndef HELLO_NEVER_CONFIRM
         if (!confirmed && time_reached(health)) {
-            int rc = mb_client_confirm();
+            int rc = sly_client_confirm();
             printf("healthy for 5 s: confirm -> %d\n", rc);
             confirmed = true;
             status();
@@ -65,9 +65,9 @@ int main(void) {
 #endif
         int c = getchar_timeout_us(100000);
         if (c == 's') status();
-        else if (c == 'm') { mb_client_request(MB_REQ_MENU, 0); printf("menu on next boot\n"); sleep_ms(50); watchdog_reboot(0, 0, 10); }
-        else if (c == 'o') { mb_client_request(MB_REQ_BOOT_ONCE, mb_client_other_slot()); printf("other slot once\n"); sleep_ms(50); watchdog_reboot(0, 0, 10); }
+        else if (c == 'm') { sly_client_request(SLY_REQ_MENU, 0); printf("menu on next boot\n"); sleep_ms(50); watchdog_reboot(0, 0, 10); }
+        else if (c == 'o') { sly_client_request(SLY_REQ_BOOT_ONCE, sly_client_other_slot()); printf("other slot once\n"); sleep_ms(50); watchdog_reboot(0, 0, 10); }
         else if (c == 'r') watchdog_reboot(0, 0, 10);
-        else if (c == 'u') { mb_client_request(MB_REQ_BOOTSEL, 0); watchdog_reboot(0, 0, 10); }
+        else if (c == 'u') { sly_client_request(SLY_REQ_BOOTSEL, 0); watchdog_reboot(0, 0, 10); }
     }
 }

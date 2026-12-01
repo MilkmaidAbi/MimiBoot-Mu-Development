@@ -11,8 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = {
-    "samd21": ["-DMB_SAMD_SERIES=21", "-DMB_SAMD_ERASE=256u"],
-    "samd51": ["-DMB_SAMD_SERIES=51", "-DMB_SAMD_ERASE=8192u"],
+    "samd21": ["-DSLY_SAMD_SERIES=21", "-DSLY_SAMD_ERASE=256u"],
+    "samd51": ["-DSLY_SAMD_SERIES=51", "-DSLY_SAMD_ERASE=8192u"],
 }
 
 
@@ -24,8 +24,8 @@ def main():
     with tempfile.TemporaryDirectory() as td:
         for name, defs in CASES.items():
             exe = Path(td) / (name + (".exe" if os.name == "nt" else ""))
-            cmd = [cc, "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", "-DMB_HOST_SIM", "-DMB_FLASH_BASE=0u",
-                   "-DMB_FLASH_SIZE=0x10000u", *defs, "-I.", "-Iinclude", "tests/sim_samd.c", "drivers/flash/samd-nvmctrl.c",
+            cmd = [cc, "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", "-DSLY_HOST_SIM", "-DSLY_FLASH_BASE=0u",
+                   "-DSLY_FLASH_SIZE=0x10000u", *defs, "-I.", "-Iinclude", "tests/sim_samd.c", "drivers/flash/samd-nvmctrl.c",
                    "-o", str(exe)]
             r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
             if r.returncode:

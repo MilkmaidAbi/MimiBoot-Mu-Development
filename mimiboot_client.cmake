@@ -3,7 +3,7 @@
 #   include(path/to/mimiboot/mimiboot_client.cmake)
 #   target_link_libraries(my_app mimiboot_client)
 #
-# Then in the app: mb_client_init(&mb_rp2350_port); ... mb_client_confirm();
+# Then in the app: sly_client_init(&sly_rp2350_port); ... sly_client_confirm();
 
 if(NOT TARGET mimiboot_client)
     set(_MB ${CMAKE_CURRENT_LIST_DIR})
@@ -21,17 +21,17 @@ if(NOT TARGET mimiboot_client)
         ${_MB}/crypto/lms.c
         ${_MB}/state/store.c
         ${_MB}/kernel/formats.c
-        ${_MB}/client/mb_client.c
-        ${_MB}/client/mb_ctl.c
+        ${_MB}/client/sly_client.c
+        ${_MB}/client/sly_ctl.c
     )
     target_include_directories(mimiboot_client INTERFACE ${_MB} ${_MB}/include)
     if(PICO_PLATFORM STREQUAL "rp2040")
         target_sources(mimiboot_client INTERFACE ${_MB}/soc/raspberrypi/rp2040/rp2040.c)
-        target_compile_definitions(mimiboot_client INTERFACE MB_RP2040_CLIENT=1)
+        target_compile_definitions(mimiboot_client INTERFACE SLY_RP2040_CLIENT=1)
         target_link_libraries(mimiboot_client INTERFACE pico_stdlib pico_stdio_usb hardware_watchdog hardware_irq)
     else()
         target_sources(mimiboot_client INTERFACE ${_MB}/soc/raspberrypi/rp2350/rp2350.c)
-        target_compile_definitions(mimiboot_client INTERFACE MB_RP2350_CLIENT=1)
+        target_compile_definitions(mimiboot_client INTERFACE SLY_RP2350_CLIENT=1)
         target_link_libraries(mimiboot_client INTERFACE pico_sha256)
     endif()
     target_link_libraries(mimiboot_client INTERFACE pico_bootrom pico_flash hardware_flash)
@@ -47,11 +47,11 @@ endif()
 
 if(DEFINED MIMIBOOT_KEYS)
  get_filename_component(_mb_keys ${MIMIBOOT_KEYS} ABSOLUTE)
- target_compile_definitions(mimiboot_client INTERFACE MB_KEYS_HEADER="${_mb_keys}")
+ target_compile_definitions(mimiboot_client INTERFACE SLY_KEYS_HEADER="${_mb_keys}")
 endif()
 if(MIMIBOOT_REQUIRE_SIGNATURE)
  if(NOT DEFINED MIMIBOOT_KEYS)
   message(FATAL_ERROR "Client signature policy requires MIMIBOOT_KEYS")
  endif()
- target_compile_definitions(mimiboot_client INTERFACE MB_REQUIRE_SIGNATURE=1)
+ target_compile_definitions(mimiboot_client INTERFACE CONFIG_REQUIRE_SIGNATURE=1)
 endif()

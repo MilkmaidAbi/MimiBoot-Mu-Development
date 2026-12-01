@@ -36,7 +36,7 @@ def build_boot(db, board, sets, out):
 
 def build_app(gcc, mcu, hz, name, boot_size, out, stage=False, fmt="ihex"):
     elf = out / f"{name}.elf"
-    cmd = [gcc, f"-mmcu={mcu}", f"-DF_CPU={hz}UL", "-Os", f'-DNAME="{name}"', f"-DMU_BOOT_SIZE={boot_size}UL",
+    cmd = [gcc, f"-mmcu={mcu}", f"-DF_CPU={hz}UL", "-Os", f'-DNAME="{name}"', f"-DSLY_MICRO_BOOT_SIZE={boot_size}UL",
            f"-I{ROOT / 'client'}", f"-I{ROOT / 'include'}", str(ROOT / "tests/avr/app.c"), "-o", str(elf)]
     if stage:
         cmd.insert(1, "-DSTAGE_TEST")

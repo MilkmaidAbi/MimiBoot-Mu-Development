@@ -41,7 +41,7 @@ def parse_size(v) -> int:
 
 
 def parse_version_text(s: str) -> int:
-    """'1.2.3' -> MB_VERSION(1, 2, 3) (major/minor 0..255, patch 0..65535)"""
+    """'1.2.3' -> SLY_VERSION(1, 2, 3) (major/minor 0..255, patch 0..65535)"""
     parts = s.strip().split(".")
     if len(parts) != 3 or not all(p.isdigit() for p in parts):
         raise ValueError(f"'{s}' is not x.y.z")
@@ -503,7 +503,7 @@ class Config:
                                     f"{e('TRIES')} tries (nothing to roll back to)"))
             if e("AB_TRIAL") and (e("IMG_MCUBOOT") or e("IMG_RAW")):
                 out.append(("warn", "'Updates must confirm' with Zephyr/raw images: firmware that doesn't call "
-                                    "mb_client_confirm() is rolled back after " + str(e("TRIES")) + " boots"))
+                                    "sly_client_confirm() is rolled back after " + str(e("TRIES")) + " boots"))
             if e("IMG_RAW") and e("REQUIRE_SIGNATURE"):
                 out.append(("warn", "raw images carry no signature: with 'Refuse unsigned images' they never boot"))
             vendor = self.t.get("vendor")

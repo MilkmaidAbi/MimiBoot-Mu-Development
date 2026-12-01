@@ -24,7 +24,7 @@ def read_keys_any(path: str) -> tuple[list[bytes], list[bytes], list[bytes]]:
     (112 / 96 hex digits, or 120 / 104 with the one-level HSS prefix 00000001)"""
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    import mb_lms
+    import sly_lms
     ed, p256, lms = [], [], []
     for line in Path(path).read_text().splitlines():
         line = line.strip()
@@ -37,7 +37,7 @@ def read_keys_any(path: str) -> tuple[list[bytes], list[bytes], list[bytes]]:
             p256.append(k)
         elif len(k) in (48, 52, 56, 60):
             try:
-                lms.append(mb_lms.parse_public(k))
+                lms.append(sly_lms.parse_public(k))
             except ValueError as ex:
                 raise ValueError(f"{path}: {ex}")
         else:
@@ -59,12 +59,12 @@ def lms_sig_max(cfg: Config) -> int:
     """the largest LMS signature any of the build's LMS keys makes (0: no LMS keys)"""
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    import mb_lms
+    import sly_lms
     n = 0
     for k in ("KEYS", "S1_KEYS"):
         if cfg.effective(k) and cfg.effective("LMS"):
             for pub in read_keys_any(cfg.effective(k))[2]:
-                n = max(n, mb_lms.sig_len(int.from_bytes(pub[:4], "big"), int.from_bytes(pub[4:8], "big")))
+                n = max(n, sly_lms.sig_len(int.from_bytes(pub[:4], "big"), int.from_bytes(pub[4:8], "big")))
     return n
 
 
@@ -107,29 +107,29 @@ def key_macros(cfg: Config) -> list[str]:
         if keys and not cfg.effective("SIGNATURES"):
             raise ValueError(f"{s1} has Ed25519 keys: turn on SIGNATURES, or remove them")
         if keys:
-            out += [f"#define MB_S1_KEY_COUNT {len(keys)}",
-                    "#define MB_S1_KEYS {" + ",".join(_c_bytes(k) for k in keys) + "}"]
+            out += [f"#define SLY_S1_KEY_COUNT {len(keys)}",
+                    "#define SLY_S1_KEYS {" + ",".join(_c_bytes(k) for k in keys) + "}"]
         if p256:
             if not cfg.effective("ECDSA"):
                 raise ValueError(f"{s1} has P-256 keys: turn on ECDSA, or remove them")
-            out += [f"#define MB_S1_P256_KEY_COUNT {len(p256)}",
-                    "#define MB_S1_P256_KEYS {" + ",".join(_c_bytes(k) for k in p256) + "}"]
+            out += [f"#define SLY_S1_P256_KEY_COUNT {len(p256)}",
+                    "#define SLY_S1_P256_KEYS {" + ",".join(_c_bytes(k) for k in p256) + "}"]
         if lms:
             if not cfg.effective("LMS"):
                 raise ValueError(f"{s1} has LMS keys: turn on LMS, or remove them")
-            out += [f"#define MB_S1_LMS_KEY_COUNT {len(lms)}", "#define MB_S1_LMS_KEYS " + _lms_c(lms)]
+            out += [f"#define SLY_S1_LMS_KEY_COUNT {len(lms)}", "#define SLY_S1_LMS_KEYS " + _lms_c(lms)]
     ek = cfg.effective("ENC_KEY") if cfg.effective("ENCRYPTED_IMAGES") else None
     if ek:
         from mu.model import read_enc_key
         out += ["/* the board's X25519 decryption key: this header is as secret as the key file */",
-                "#define MB_ENC_KEY " + _c_bytes(read_enc_key(ek))]
+                "#define SLY_ENC_KEY " + _c_bytes(read_enc_key(ek))]
     rk = cfg.effective("REVOKE_KEYS") if cfg.effective("SIGNATURES") else None
     if rk:
         rkeys = read_keys(rk)
-        out += [f"#define MB_REVOKE_KEY_COUNT {len(rkeys)}",
-                "#define MB_REVOKE_KEYS {" + ",".join(_c_bytes(k) for k in rkeys) + "}"]
+        out += [f"#define SLY_REVOKE_KEY_COUNT {len(rkeys)}",
+                "#define SLY_REVOKE_KEYS {" + ",".join(_c_bytes(k) for k in rkeys) + "}"]
     if lms_sig_max(cfg):
-        out.append(f"#define MB_LMS_SIG_MAX {lms_sig_max(cfg)}     /* upload buffer: the largest signature the keys make */")
+        out.append(f"#define SLY_LMS_SIG_MAX {lms_sig_max(cfg)}     /* upload buffer: the largest signature the keys make */")
     path = cfg.effective("KEYS")
     if not path or not signing:
         return out
@@ -137,21 +137,21 @@ def key_macros(cfg: Config) -> list[str]:
     if lms:
         if not cfg.effective("LMS"):
             raise ValueError(f"{path} has LMS keys: turn on LMS, or remove them")
-        out += [f"#define MB_TRUSTED_LMS_KEY_COUNT {len(lms)}", "#define MB_TRUSTED_LMS_KEYS " + _lms_c(lms)]
+        out += [f"#define SLY_TRUSTED_LMS_KEY_COUNT {len(lms)}", "#define SLY_TRUSTED_LMS_KEYS " + _lms_c(lms)]
     if keys and not cfg.effective("SIGNATURES"):
         raise ValueError(f"{path} has Ed25519 keys: turn on SIGNATURES, or remove them")
     if keys:
-        out += [f"#define MB_TRUSTED_KEY_COUNT {len(keys)}",
-                "#define MB_TRUSTED_KEYS {" + ",".join(_c_bytes(k) for k in keys) + "}"]
+        out += [f"#define SLY_TRUSTED_KEY_COUNT {len(keys)}",
+                "#define SLY_TRUSTED_KEYS {" + ",".join(_c_bytes(k) for k in keys) + "}"]
     if p256:
         if not cfg.effective("ECDSA"):
             raise ValueError(f"{path} has P-256 keys: turn on ECDSA, or remove them")
-        out += [f"#define MB_TRUSTED_P256_KEY_COUNT {len(p256)}",
-                "#define MB_TRUSTED_P256_KEYS {" + ",".join(_c_bytes(k) for k in p256) + "}"]
+        out += [f"#define SLY_TRUSTED_P256_KEY_COUNT {len(p256)}",
+                "#define SLY_TRUSTED_P256_KEYS {" + ",".join(_c_bytes(k) for k in p256) + "}"]
     if cfg.effective("CONSOLE_AUTH"):
         ukeys = read_keys(cfg.effective("UNLOCK_KEYS")) if cfg.effective("UNLOCK_KEYS") else read_keys(path)
-        out += [f"#define MB_UNLOCK_KEY_COUNT {len(ukeys)}",
-                "#define MB_UNLOCK_KEYS {" + ",".join(_c_bytes(k) for k in ukeys) + "}"]
+        out += [f"#define SLY_UNLOCK_KEY_COUNT {len(ukeys)}",
+                "#define SLY_UNLOCK_KEYS {" + ",".join(_c_bytes(k) for k in ukeys) + "}"]
     return out
 
 
@@ -240,8 +240,8 @@ def _pins(cfg: Config, parse=parse_pin) -> list[str]:
         if pin:
             p = parse(pin)
             up = kind.upper()
-            lines += [f"#define MB_{up}_PORT {p[0]}", f"#define MB_{up}_PIN {p[1]}",
-                      f"#define MB_{up}_ACTIVE_HIGH {1 if t.board.get(kind + '_active_high') else 0}"]
+            lines += [f"#define SLY_{up}_PORT {p[0]}", f"#define SLY_{up}_PIN {p[1]}",
+                      f"#define SLY_{up}_ACTIVE_HIGH {1 if t.board.get(kind + '_active_high') else 0}"]
     return lines
 
 
@@ -252,36 +252,36 @@ def stm32_macros(cfg: Config) -> list[str]:
     gpio = fam["gpio"]
     tx, rx = parse_pin(t.get("tx")), parse_pin(t.get("rx"))
     lines = [
-        f"#define MB_STM32_FLASH_{fam['flash_driver']} 1",
-        f"#define MB_STM32_FLASH_REGS 0x{fam['flash_regs']:08x}u",
-        f"#define MB_STM32_BKER_BIT {fam.get('bker_bit', 0) if t.get('bank_pages') else 0}",
-        f"#define MB_STM32_BANK_PAGES {t.get('bank_pages', 0)}",
-        f"#define MB_RCC_BASE 0x{fam['rcc']:08x}u",
-        f"#define MB_RCC_CSR_OFF 0x{fam['rcc_csr']:x}u",
-        f"#define MB_RCC_RMVF_BIT {fam['rmvf_bit']}",
-        f"#define MB_CLOCK_L4_HSI16 {1 if fam.get('clock_l4_hsi16') else 0}",
-        f"#define MB_LSI_HZ {fam['lsi_hz']}u",
-        f"#define MB_GPIO_BASE 0x{gpio['base']:08x}u",
-        f"#define MB_GPIO_STRIDE 0x{gpio['stride']:x}u",
-        f"#define MB_GPIO_KIND {0 if gpio['kind'] == 'f1' else 1}",
-        f"#define MB_GPIO_RCC_OFF 0x{gpio['rcc_off']:x}u",
-        f"#define MB_GPIO_RCC_BIT0 {gpio['rcc_bit0']}",
-        f"#define MB_UART_BASE 0x{uart['base']:08x}u",
-        f"#define MB_UART_KIND {['legacy', 'modern', 'lpuart'].index(uart['kind'])}",
-        f"#define MB_UART_RCC_OFF 0x{uart['rcc_off']:x}u",
-        f"#define MB_UART_RCC_BIT {uart['rcc_bit']}",
-        f"#define MB_UART_TX_PORT {tx[0]}", f"#define MB_UART_TX_PIN {tx[1]}",
-        f"#define MB_UART_RX_PORT {rx[0]}", f"#define MB_UART_RX_PIN {rx[1]}",
-        f"#define MB_UART_AF {t.get('af', 0)}",
+        f"#define SLY_STM32_FLASH_{fam['flash_driver']} 1",
+        f"#define SLY_STM32_FLASH_REGS 0x{fam['flash_regs']:08x}u",
+        f"#define SLY_STM32_BKER_BIT {fam.get('bker_bit', 0) if t.get('bank_pages') else 0}",
+        f"#define SLY_STM32_BANK_PAGES {t.get('bank_pages', 0)}",
+        f"#define SLY_RCC_BASE 0x{fam['rcc']:08x}u",
+        f"#define SLY_RCC_CSR_OFF 0x{fam['rcc_csr']:x}u",
+        f"#define SLY_RCC_RMVF_BIT {fam['rmvf_bit']}",
+        f"#define SLY_CLOCK_L4_HSI16 {1 if fam.get('clock_l4_hsi16') else 0}",
+        f"#define SLY_LSI_HZ {fam['lsi_hz']}u",
+        f"#define SLY_GPIO_BASE 0x{gpio['base']:08x}u",
+        f"#define SLY_GPIO_STRIDE 0x{gpio['stride']:x}u",
+        f"#define SLY_GPIO_KIND {0 if gpio['kind'] == 'f1' else 1}",
+        f"#define SLY_GPIO_RCC_OFF 0x{gpio['rcc_off']:x}u",
+        f"#define SLY_GPIO_RCC_BIT0 {gpio['rcc_bit0']}",
+        f"#define SLY_UART_BASE 0x{uart['base']:08x}u",
+        f"#define SLY_UART_KIND {['legacy', 'modern', 'lpuart'].index(uart['kind'])}",
+        f"#define SLY_UART_RCC_OFF 0x{uart['rcc_off']:x}u",
+        f"#define SLY_UART_RCC_BIT {uart['rcc_bit']}",
+        f"#define SLY_UART_TX_PORT {tx[0]}", f"#define SLY_UART_TX_PIN {tx[1]}",
+        f"#define SLY_UART_RX_PORT {rx[0]}", f"#define SLY_UART_RX_PIN {rx[1]}",
+        f"#define SLY_UART_AF {t.get('af', 0)}",
     ]
     if t.get("rx_af") is not None:
-        lines.append(f"#define MB_UART_RX_AF {t.get('rx_af')}")
+        lines.append(f"#define SLY_UART_RX_AF {t.get('rx_af')}")
     lines += _pins(cfg)
     sysmem = t.chip.get("sysmem", fam.get("sysmem"))
     if sysmem:
-        lines.append(f"#define MB_SYSMEM_ADDR 0x{sysmem:08x}u")
+        lines.append(f"#define SLY_SYSMEM_ADDR 0x{sysmem:08x}u")
     if vector_mode(cfg) == "remap":
-        lines.append(f"#define MB_M0_VECTORS {t.get('m0_vectors', 48)}")
+        lines.append(f"#define SLY_M0_VECTORS {t.get('m0_vectors', 48)}")
     return lines
 
 
@@ -305,14 +305,14 @@ def nrf_macros(cfg: Config) -> list[str]:
     tx, rx = parse_pin(t.get("tx")), parse_pin(t.get("rx"))
     baud = int(cfg.effective("BAUD") or 115200)
     lines = [
-        f"#define MB_NRF_SERIES {t.get('series')}",
-        f"#define MB_NRF_UARTE {1 if uarte else 0}",
-        f"#define MB_NRF_BAUD 0x{nrf_baud(baud, uarte):08x}u",
-        f"#define MB_NRF_PAGE {t.get('page')}u",
-        f"#define MB_NRF_APPROTECT {1 if t.get('approtect_sw') else 0}",
-        f"#define MB_NRF_LOCK_{str(t.get('flash_lock', 'bprot')).upper()} 1",
-        f"#define MB_UART_TX_PORT {tx[0]}", f"#define MB_UART_TX_PIN {tx[1]}",
-        f"#define MB_UART_RX_PORT {rx[0]}", f"#define MB_UART_RX_PIN {rx[1]}",
+        f"#define SLY_NRF_SERIES {t.get('series')}",
+        f"#define SLY_NRF_UARTE {1 if uarte else 0}",
+        f"#define SLY_NRF_BAUD 0x{nrf_baud(baud, uarte):08x}u",
+        f"#define SLY_NRF_PAGE {t.get('page')}u",
+        f"#define SLY_NRF_APPROTECT {1 if t.get('approtect_sw') else 0}",
+        f"#define SLY_NRF_LOCK_{str(t.get('flash_lock', 'bprot')).upper()} 1",
+        f"#define SLY_UART_TX_PORT {tx[0]}", f"#define SLY_UART_TX_PIN {tx[1]}",
+        f"#define SLY_UART_RX_PORT {rx[0]}", f"#define SLY_UART_RX_PIN {rx[1]}",
     ]
     return lines + _pins(cfg)
 
@@ -330,21 +330,21 @@ def samd_macros(cfg: Config) -> list[str]:
         raise ValueError(f"{baud} baud is out of range for a {clock // 1000000} MHz SERCOM clock")
     mux = "ABCDEFGHIJKLMN".index(str(t.get("mux")).upper())
     lines = [
-        f"#define MB_SAMD_SERIES {t.get('series')}",
-        f"#define MB_SAMD_ERASE {t.get('erase_unit')}u",
-        f"#define MB_SAMD_SERCOM 0x{s['base']:08x}u",
-        f"#define MB_SAMD_SERCOM_GCLK {s['gclk']}",
-        f"#define MB_SAMD_SERCOM_APB_OFF 0x{s['apb_off']:x}u",
-        f"#define MB_SAMD_SERCOM_APB_BIT {s['apb_bit']}",
-        f"#define MB_SAMD_BAUD {reg}u",
-        f"#define MB_SAMD_RXPO {t.get('rxpo')}", f"#define MB_SAMD_TXPO {t.get('txpo')}",
-        f"#define MB_SAMD_MUX {mux}",
-        f"#define MB_UART_TX_PORT {tx[0]}", f"#define MB_UART_TX_PIN {tx[1]}",
-        f"#define MB_UART_RX_PORT {rx[0]}", f"#define MB_UART_RX_PIN {rx[1]}",
+        f"#define SLY_SAMD_SERIES {t.get('series')}",
+        f"#define SLY_SAMD_ERASE {t.get('erase_unit')}u",
+        f"#define SLY_SAMD_SERCOM 0x{s['base']:08x}u",
+        f"#define SLY_SAMD_SERCOM_GCLK {s['gclk']}",
+        f"#define SLY_SAMD_SERCOM_APB_OFF 0x{s['apb_off']:x}u",
+        f"#define SLY_SAMD_SERCOM_APB_BIT {s['apb_bit']}",
+        f"#define SLY_SAMD_BAUD {reg}u",
+        f"#define SLY_SAMD_RXPO {t.get('rxpo')}", f"#define SLY_SAMD_TXPO {t.get('txpo')}",
+        f"#define SLY_SAMD_MUX {mux}",
+        f"#define SLY_UART_TX_PORT {tx[0]}", f"#define SLY_UART_TX_PIN {tx[1]}",
+        f"#define SLY_UART_RX_PORT {rx[0]}", f"#define SLY_UART_RX_PIN {rx[1]}",
     ]
     if cfg.effective("CONSOLE_USB"):
         first, last = fam["usb_irqs"]
-        lines += [f"#define MB_USB_IRQ_FIRST {first}", f"#define MB_USB_IRQ_LAST {last}"]
+        lines += [f"#define SLY_USB_IRQ_FIRST {first}", f"#define SLY_USB_IRQ_LAST {last}"]
     return lines + _pins(cfg)
 
 
@@ -413,38 +413,38 @@ def mcu_header(cfg: Config, lay: Layout, loader_ram: int, overrides: dict | None
         "#ifndef MIMIBOOT_CONFIG_H", "#define MIMIBOOT_CONFIG_H", "",
         "/* features */", *feature_macros(cfg, overrides), *key_macros(cfg), "",
         "/* board */",
-        f'#define MB_BOARD_NAME "{t.name}"',
-        f'#define MB_TARGET "{t.chip_name[:15]}"',
-        f"#define MB_VENDOR_{t.get('vendor').upper()} 1",
-        f"#define MB_FLASH_BASE 0x{fb:08x}u",
-        f"#define MB_FLASH_SIZE 0x{lay.flash_size:x}u",
-        f"#define MB_RAM_BASE 0x{rb:08x}u",
-        f"#define MB_RAM_SIZE 0x{ram:x}u",
-        f"#define MB_LOADER_RAM 0x{rb + ram - loader_ram:08x}u",
-        f"#define MB_LOADER_RAM_ASM 0x{rb + ram - loader_ram:08x}",
-        f"#define MB_RAM_END_ASM 0x{rb + ram:08x}",
-        f"#define MB_RAM_RESERVED {ram_reserved(cfg)}u",
-        f"#define MB_CLOCK_HZ {t.get('clock_hz')}u",
-        f"#define MB_TIME_SYSTICK {0 if t.get('time') == 'timer' else 1}",
-        f"#define MB_VECTORS {VECTOR_MODES[mode]}",
-        f"#define MB_NVIC_WORDS {t.get('nvic_words', 8)}",
-        f"#define MB_VTOR_ALIGN {t.get('vtor_align', 512)}u",
+        f'#define SLY_BOARD_NAME "{t.name}"',
+        f'#define SLY_TARGET "{t.chip_name[:15]}"',
+        f"#define SLY_VENDOR_{t.get('vendor').upper()} 1",
+        f"#define SLY_FLASH_BASE 0x{fb:08x}u",
+        f"#define SLY_FLASH_SIZE 0x{lay.flash_size:x}u",
+        f"#define SLY_RAM_BASE 0x{rb:08x}u",
+        f"#define SLY_RAM_SIZE 0x{ram:x}u",
+        f"#define SLY_LOADER_RAM 0x{rb + ram - loader_ram:08x}u",
+        f"#define SLY_LOADER_RAM_ASM 0x{rb + ram - loader_ram:08x}",
+        f"#define SLY_RAM_END_ASM 0x{rb + ram:08x}",
+        f"#define SLY_RAM_RESERVED {ram_reserved(cfg)}u",
+        f"#define SLY_CLOCK_HZ {t.get('clock_hz')}u",
+        f"#define SLY_TIME_SYSTICK {0 if t.get('time') == 'timer' else 1}",
+        f"#define SLY_VECTORS {VECTOR_MODES[mode]}",
+        f"#define SLY_NVIC_WORDS {t.get('nvic_words', 8)}",
+        f"#define SLY_VTOR_ALIGN {t.get('vtor_align', 512)}u",
     ]
     if mode == "relay":
-        lines += [f"#define MB_RELAY_ADDR 0x{rb:08x}", f"#define MB_IRQS {t.get('irqs', 32)}"]
+        lines += [f"#define SLY_RELAY_ADDR 0x{rb:08x}", f"#define SLY_IRQS {t.get('irqs', 32)}"]
     if r2:
-        lines += [f"#define MB_RAM2_BASE 0x{r2[0]:08x}u", f"#define MB_RAM2_SIZE 0x{r2[1]:x}u"]
+        lines += [f"#define SLY_RAM2_BASE 0x{r2[0]:08x}u", f"#define SLY_RAM2_SIZE 0x{r2[1]:x}u"]
     groups = ",".join(f"{{0x{a:x},0x{s:x},{n}}}" for a, s, n in sector_groups(lay.sectors))
-    lines.append(f"#define MB_SECTOR_GROUPS {{{groups}}}")
+    lines.append(f"#define SLY_SECTOR_GROUPS {{{groups}}}")
     fr = floor_region(cfg, lay)
     if fr:
         entry = FLOOR_ENTRY[t.get("vendor")]
         if t.get("vendor") == "samd" and t.get("series") == 21:
             entry = 64                          # a SAM D21 page is written once per erase
-        lines += [f"#define MB_FLOOR_OFF 0x{fr[0]:x}u", f"#define MB_FLOOR_SIZE 0x{fr[1]:x}u",
-                  f"#define MB_FLOOR_ENTRY {entry}u", f"#define MB_FLOOR_UNIT 0x{floor_unit(cfg, lay):x}u"]
+        lines += [f"#define SLY_FLOOR_OFF 0x{fr[0]:x}u", f"#define SLY_FLOOR_SIZE 0x{fr[1]:x}u",
+                  f"#define SLY_FLOOR_ENTRY {entry}u", f"#define SLY_FLOOR_UNIT 0x{floor_unit(cfg, lay):x}u"]
     lines += VENDOR_MACROS[t.get("vendor")](cfg)
-    lines += ["", "/* flash layout (offsets from MB_FLASH_BASE) */", layout_init(lay), "", "#endif", ""]
+    lines += ["", "/* flash layout (offsets from SLY_FLASH_BASE) */", layout_init(lay), "", "#endif", ""]
     return "\n".join(lines)
 
 
@@ -454,7 +454,7 @@ def layout_init(lay: Layout) -> str:
     log = ",".join(reg(r) for r in lay.log)
     cfg = ",".join(reg(r) for r in lay.cfg) if lay.cfg else "{0,0},{0,0}"
     slots = ",".join(f'{{0x{s.offset:x},0x{s.size:x},{s.role},"{s.name}"}}' for s in lay.slots)
-    return ("#define MB_LAYOUT_INIT { \\\n"
+    return ("#define SLY_LAYOUT_INIT { \\\n"
             f"  .flash_size=0x{lay.flash_size:x}, .sector_size=4096, .page_size=256, \\\n"
             f"  .boot={reg(lay.boot)}, .log={{{log}}}, .cfg={{{cfg}}}, \\\n"
             f"  .n_slots={len(lay.slots)}, .slot={{{slots}}}, \\\n"
@@ -538,7 +538,7 @@ def mcu_outputs(cfg: Config, lay: Layout, out: Path, loader_ram: int | None = No
                      f"({'vector table copy' if vector_mode(cfg) == 'remap' else 'vector relay word'}: this chip has no VTOR)"]
     ram_all, _ = mcu_ram(cfg)
     if loader_ram and loader_ram < ram_all and cfg.effective("HANDOFF"):
-        rows += ["", f"Handoff: keep the app's mb_handoff buffer (MB_HANDOFF_BUFFER) below 0x{rb + ram_all - loader_ram:08x}. "
+        rows += ["", f"Handoff: keep the app's sly_handoff buffer (SLY_HANDOFF_BUFFER) below 0x{rb + ram_all - loader_ram:08x}. "
                      "From there up is the bootloader's",
                  "RAM while it runs, so it writes no handoff there (the app's RAM is free to use it afterwards)."]
     rows += [""] + [f"note: {n}" for n in lay.notes]
@@ -556,7 +556,7 @@ def mcu_outputs(cfg: Config, lay: Layout, out: Path, loader_ram: int | None = No
 
 VENDOR_FLASH = {"stm32": "drivers/flash/stm32-flash.c", "nrf": "drivers/flash/nrf-nvmc.c", "samd": "drivers/flash/samd-nvmctrl.c"}
 CLIENT_CORE = ["crypto/hash.c", "crypto/ed25519.c", "kernel/image.c", "state/bootlog.c", "state/config.c",
-               "kernel/control.c", "state/grub.c", "proto/recv.c", "crypto/enc.c", "crypto/lms.c", "kernel/formats.c", "state/store.c", "crypto/ecdsa.c", "client/mb_client.c", "client/mb_ctl.c",
+               "kernel/control.c", "state/grub.c", "proto/recv.c", "crypto/enc.c", "crypto/lms.c", "kernel/formats.c", "state/store.c", "crypto/ecdsa.c", "client/sly_client.c", "client/sly_ctl.c",
                "arch/arm/cortex-m/platform.c"]
 CHUNK = {"stm32": "8 bytes (L4/G0/G4 program 8 bytes once per erase)", "nrf": "4 bytes",
          "samd": "64 bytes on SAM D21 (a page is written once per erase), 16 on SAM D51 (ECC quad-words)"}
@@ -587,20 +587,20 @@ Compile these with your app (same -mcpu as the app, any optimisation):
     {srcs}
 
 with
-    -DMB_CM_CLIENT{extra} -DMB_CONFIG_HEADER=\\"{hdr}\\" -I{ROOT.as_posix()} -I{(ROOT / 'include').as_posix()}
+    -DSLY_CM_CLIENT{extra} -DSLY_CONFIG_HEADER=\\"{hdr}\\" -I{ROOT.as_posix()} -I{(ROOT / 'include').as_posix()}
 
 Use the same mimiboot_config.h as the bootloader on the board (it carries the layout).
 
-    #include "client/mb_client.h"
-    extern const mb_port_t mb_mcu_port;
-    MB_HANDOFF_BUFFER;                         /* optional; put .uninitialized_data* in a NOLOAD section */{where}
-    mb_client_init(&mb_mcu_port);
-    mb_client_set_handoff(&mb_handoff);        /* args, how we were booted */
-    if (st.state == MB_ST_TRIAL) mb_client_confirm();   /* after mb_client_status(&st) */
-    mb_client_request(MB_REQ_MENU, 0);         /* then reset: the bootloader opens its menu */
+    #include "client/sly_client.h"
+    extern const sly_port_t sly_mcu_port;
+    SLY_HANDOFF_BUFFER;                         /* optional; put .uninitialized_data* in a NOLOAD section */{where}
+    sly_client_init(&sly_mcu_port);
+    sly_client_set_handoff(&sly_handoff);        /* args, how we were booted */
+    if (st.state == SLY_ST_TRIAL) sly_client_confirm();   /* after sly_client_status(&st) */
+    sly_client_request(SLY_REQ_MENU, 0);         /* then reset: the bootloader opens its menu */
 
 Flash writes stall the CPU while they run: fine for an app, keep interrupt
-latency in mind. mb_client_install_write(): pass chunks that start on a
+latency in mind. sly_client_install_write(): pass chunks that start on a
 {CHUNK[vendor]} boundary; 256-byte-aligned chunks work on every chip.
 
 {ran}
@@ -661,7 +661,7 @@ def pico_header(cfg: Config) -> str:
 def pico_keys_header(cfg: Config) -> str | None:
     # only the port file includes this header, after include/sly/kernel.h has set the LMS buffer size
     # (the core's files never see it), so that one stays at its default here
-    k = [m for m in key_macros(cfg) if not m.startswith("#define MB_LMS_SIG_MAX")]
+    k = [m for m in key_macros(cfg) if not m.startswith("#define SLY_LMS_SIG_MAX")]
     return "\n".join(["/* generated by muconfigurator.py */", *k, ""]) if k else None
 
 
@@ -677,14 +677,14 @@ def avr_header(cfg: Config, boot_size: int) -> str:
              *feature_macros(cfg),
              f"#define MU_BOARD \"{t.name}\"",
              f"#define MU_FLASH_SIZE {flash}UL",
-             f"#define MU_BOOT_SIZE {boot_size}UL",
-             f"#define MU_BOOT_START {flash - boot_size}UL",
-             f"#define MU_PAGE_SIZE {t.get('page')}",
+             f"#define SLY_MICRO_BOOT_SIZE {boot_size}UL",
+             f"#define SLY_MICRO_BOOT_START {flash - boot_size}UL",
+             f"#define SLY_MICRO_PAGE_SIZE {t.get('page')}",
              f"#define MU_EEPROM_SIZE {t.get('eeprom')}",
-             f"#define MU_SIG0 0x{sig[0]:02x}", f"#define MU_SIG1 0x{sig[1]:02x}", f"#define MU_SIG2 0x{sig[2]:02x}",
+             f"#define SLY_MICRO_SIG0 0x{sig[0]:02x}", f"#define SLY_MICRO_SIG1 0x{sig[1]:02x}", f"#define SLY_MICRO_SIG2 0x{sig[2]:02x}",
              f"#define MU_UART {t.get('uart', 0)}"]
     if led:
         port, pin = parse_pin(led)
-        lines += [f"#define MU_LED_PORT_{chr(ord('A') + port)} 1", f"#define MU_LED_BIT {pin}"]
+        lines += [f"#define SLY_MICRO_LED_PORT_{chr(ord('A') + port)} 1", f"#define SLY_MICRO_LED_BIT {pin}"]
     lines += ["#endif", ""]
     return "\n".join(lines)

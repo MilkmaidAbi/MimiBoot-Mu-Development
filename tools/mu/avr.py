@@ -38,7 +38,7 @@ def build_avr(cfg: Config, out: Path, log=print) -> dict:
                "-include", hdr.as_posix(), "-I.", "-Iinclude", "arch/avr/micro.c", "-nostartfiles", "-Wl,--gc-sections",
                f"-Wl,--section-start=.text=0x{flash - boot:x}", f"-Wl,-Map={(out / 'mimiboot-lite.map').as_posix()}"]
         if api:
-            cmd += [f"-Wl,--section-start=.mu_api=0x{flash - 8:x}", "-Wl,-u,mu_api_table"]
+            cmd += [f"-Wl,--section-start=.mu_api=0x{flash - 8:x}", "-Wl,-u,sly_micro_api_table"]
         cmd += ["-o", elf]
         _run(cmd, cwd=ROOT)
         return elf
@@ -75,7 +75,7 @@ def build_avr(cfg: Config, out: Path, log=print) -> dict:
         f"mimiboot_{t.name.replace('-', '_')}.bootloader.file=mimiboot/mimiboot-lite.hex\n")
     ld = [f"-Wl,--section-start=.text=0x{flash - boot:x}"]
     if api:
-        ld += [f"-Wl,--section-start=.mu_api=0x{flash - 8:x}", "-Wl,-u,mu_api_table"]
+        ld += [f"-Wl,--section-start=.mu_api=0x{flash - 8:x}", "-Wl,-u,sly_micro_api_table"]
     recipe = {"cc": "avr-gcc", "sources": ["arch/avr/micro.c"], "headers": ["include/slyvixen/micro.h"],
               "cflags": [f"-mmcu={mcu}", f"-DF_CPU={f_cpu}UL", "-Os", "-std=gnu11", "-Wall", "-Wextra",
                          "-ffunction-sections", "-fdata-sections", "-fno-split-wide-types", "-mrelax", "-fno-jump-tables"],

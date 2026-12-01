@@ -6,7 +6,7 @@ venv that has it:  <venv>/python -I tests/gen_lms_pyhsslms.py make OUT.json
 
 make:  LMS signatures made by pyhsslms for parameter sets the published vectors
        don't cover (N32 W1/W2/W4/W8 with H5, H10/W4, N24 W4/W8), for gen_lms.py --pyhsslms
-check: verify signatures made by tools/mb_lms.py (a JSON list of {pub, msg, sig}
+check: verify signatures made by tools/sly_lms.py (a JSON list of {pub, msg, sig}
        in hex) with pyhsslms; exit 1 if any fails
 """
 import json
@@ -43,7 +43,7 @@ def check(path):
         if not ok:
             bad += 1
             print("pyhsslms rejects:", v.get("src", "?"))
-    print("pyhsslms: %d/%d mb_lms signatures verify" % (len(items) - bad, len(items)))
+    print("pyhsslms: %d/%d sly_lms signatures verify" % (len(items) - bad, len(items)))
     return 1 if bad else 0
 
 

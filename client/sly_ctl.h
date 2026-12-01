@@ -3,9 +3,9 @@
  * shell, a UART line reader, your OS's /bin). What bootctl and grub-reboot are
  * to a Linux box, for a board running MimiBoot.
  *
- *   mb_client_init(&port); mb_client_set_handoff(&mb_handoff);   // as usual, first
- *   mb_ctl_line(line, print, ctx);        // "mbctl" stripped or not: "reboot menu", "slots" ...
- *   mb_ctl(argc, argv, print, ctx);       // argv[0] is the command ("status", "reboot", ...)
+ *   sly_client_init(&port); sly_client_set_handoff(&sly_handoff);   // as usual, first
+ *   sly_ctl_line(line, print, ctx);        // "mbctl" stripped or not: "reboot menu", "slots" ...
+ *   sly_ctl(argc, argv, print, ctx);       // argv[0] is the command ("status", "reboot", ...)
  *
  * Commands (mbctl help prints them):
  *   status                    what runs, from where, how the last run ended, what boots next
@@ -20,16 +20,16 @@
  *   reject SLOT | vacate SLOT mark another slot bad / empty it
  *   default ENTRY             the boot config's default entry
  *   poweroff [why]            off, where the chip can do it
- * Returns 0, or a negative MB_E_* (and says why through print).
+ * Returns 0, or a negative SLY_E_* (and says why through print).
  */
 #ifndef MIMIBOOT_CTL_H
 #define MIMIBOOT_CTL_H
 
-#include "client/mb_client.h"
+#include "client/sly_client.h"
 
-typedef void (*mb_ctl_print_t)(void *ctx, const char *text);
+typedef void (*sly_ctl_print_t)(void *ctx, const char *text);
 
-int mb_ctl(int argc, char **argv, mb_ctl_print_t print, void *ctx);
-int mb_ctl_line(char *line, mb_ctl_print_t print, void *ctx); /* splits line in place */
+int sly_ctl(int argc, char **argv, sly_ctl_print_t print, void *ctx);
+int sly_ctl_line(char *line, sly_ctl_print_t print, void *ctx); /* splits line in place */
 
 #endif

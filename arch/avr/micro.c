@@ -8,7 +8,7 @@
  *   - check:  CRC-32 of the app against the record written at upload time
  *   - start:  hand the app its reset cause and boot flags, jump to 0
  *
- * plus, when switched on: trial boots (the app must mu_confirm()), staged
+ * plus, when switched on: trial boots (the app must sly_micro_confirm()), staged
  * updates written by the app itself, and a flash-write service for apps.
  *
  * Written from Atmel's AVR061 (STK500 protocol) and the datasheets; no code
@@ -26,7 +26,7 @@
 #ifndef F_CPU
 #error "F_CPU (from the board) is required"
 #endif
-#if MU_PAGE_SIZE != SPM_PAGESIZE
+#if SLY_MICRO_PAGE_SIZE != SPM_PAGESIZE
 #error "page size in targets.toml doesn't match the chip"
 #endif
 
@@ -56,7 +56,7 @@ typedef struct {
     uint16_t idle;          /* ticks without a byte */
     uint8_t  ext;           /* address bits 16+ (ATmega2560: STK universal 0x4D) */
     uint8_t  mcusr;
-    uint8_t  flags;         /* MU_HF_* for the handoff */
+    uint8_t  flags;         /* SLY_MICRO_HF_* for the handoff */
     uint8_t  app_ok;
 } st_t;
 
@@ -72,7 +72,7 @@ static void __attribute__((noreturn)) wdt_reset_now(void) {
  * cause it should be told about), let the watchdog reset the chip, and the
  * next boot jumps to the app before touching any peripheral. */
 static void __attribute__((noreturn, unused)) reset_into_app(st_t* s, uint8_t kind) {   /* unused without STK500 */
-    volatile uint8_t* go = (volatile uint8_t*)MU_GO_ADDR;
+    volatile uint8_t* go = (volatile uint8_t*)SLY_MICRO_GO_ADDR;
     go[0] = 'M';
     go[1] = 'u';
     go[2] = kind;
@@ -81,23 +81,23 @@ static void __attribute__((noreturn, unused)) reset_into_app(st_t* s, uint8_t ki
 }
 
 /* ---- LED ---------------------------------------------------------------- */
-#if MU_FEAT_LED && defined(MU_LED_BIT)
-#if defined(MU_LED_PORT_B)
+#if CONFIG_LED && defined(SLY_MICRO_LED_BIT)
+#if defined(SLY_MICRO_LED_PORT_B)
 #define LED_DDR DDRB
 #define LED_PIN PINB
-#elif defined(MU_LED_PORT_C)
+#elif defined(SLY_MICRO_LED_PORT_C)
 #define LED_DDR DDRC
 #define LED_PIN PINC
-#elif defined(MU_LED_PORT_D)
+#elif defined(SLY_MICRO_LED_PORT_D)
 #define LED_DDR DDRD
 #define LED_PIN PIND
 #endif
-#define LED_ON()     (LED_DDR |= _BV(MU_LED_BIT))
-#define LED_TOGGLE() (LED_PIN = _BV(MU_LED_BIT))      /* writing PINx toggles PORTx */
-#define LED_OFF()    do { LED_DDR &= (uint8_t)~_BV(MU_LED_BIT); PORT_OF_LED &= (uint8_t)~_BV(MU_LED_BIT); } while (0)
-#if defined(MU_LED_PORT_B)
+#define LED_ON()     (LED_DDR |= _BV(SLY_MICRO_LED_BIT))
+#define LED_TOGGLE() (LED_PIN = _BV(SLY_MICRO_LED_BIT))      /* writing PINx toggles PORTx */
+#define LED_OFF()    do { LED_DDR &= (uint8_t)~_BV(SLY_MICRO_LED_BIT); PORT_OF_LED &= (uint8_t)~_BV(SLY_MICRO_LED_BIT); } while (0)
+#if defined(SLY_MICRO_LED_PORT_B)
 #define PORT_OF_LED PORTB
-#elif defined(MU_LED_PORT_C)
+#elif defined(SLY_MICRO_LED_PORT_C)
 #define PORT_OF_LED PORTC
 #else
 #define PORT_OF_LED PORTD
@@ -109,7 +109,7 @@ static void __attribute__((noreturn, unused)) reset_into_app(st_t* s, uint8_t ki
 #endif
 
 /* ---- CRC-32 (IEEE, as zlib), a nibble at a time ---------------------------- */
-#if MU_VERIFY
+#if CONFIG_VERIFY
 /* in flash, after the code: the default linker script puts .progmem *before*
  * .init9, which would move the entry point off the boot reset address */
 static const uint32_t crc_tab[16] __attribute__((section(".text.mu_crc_tab"), used)) = {
@@ -135,7 +135,7 @@ static uint32_t ee32(uint16_t a) { return eeprom_read_dword((const uint32_t*)a);
 
 /* ---- flash pages ---------------------------------------------------------------- */
 static void page_write(addr_t addr, const uint8_t* buf) {
-    if (addr >= MU_BOOT_START) return;                  /* never the bootloader */
+    if (addr >= SLY_MICRO_BOOT_START) return;                  /* never the bootloader */
     uint8_t sreg = SREG;
     __asm__ volatile("cli");
     eeprom_busy_wait();
@@ -149,16 +149,16 @@ static void page_write(addr_t addr, const uint8_t* buf) {
     SREG = sreg;
 }
 
-#if MU_FEAT_SPM_API
+#if CONFIG_SPM_API
 /* The service apps call through the table at FLASHEND-7 (AVR runs SPM only
- * from the boot section). op: MU_SPM_ERASE / MU_SPM_WRITE. */
-void mu_spm(uint8_t op, uint32_t addr, const uint8_t* page) __attribute__((used, noinline));
-void mu_spm(uint8_t op, uint32_t addr, const uint8_t* page) {
+ * from the boot section). op: SLY_MICRO_SPM_ERASE / SLY_MICRO_SPM_WRITE. */
+void sly_micro_spm(uint8_t op, uint32_t addr, const uint8_t* page) __attribute__((used, noinline));
+void sly_micro_spm(uint8_t op, uint32_t addr, const uint8_t* page) {
     addr &= ~(uint32_t)(SPM_PAGESIZE - 1);
-    if (addr >= MU_BOOT_START) return;
-    if (op == MU_SPM_WRITE) {
+    if (addr >= SLY_MICRO_BOOT_START) return;
+    if (op == SLY_MICRO_SPM_WRITE) {
         page_write(addr, page);
-    } else if (op == MU_SPM_ERASE) {
+    } else if (op == SLY_MICRO_SPM_ERASE) {
         uint8_t sreg = SREG;
         __asm__ volatile("cli");
         eeprom_busy_wait();
@@ -170,60 +170,60 @@ void mu_spm(uint8_t op, uint32_t addr, const uint8_t* page) {
 }
 #define STR_(x) #x
 #define STR(x) STR_(x)
-__attribute__((naked, used, section(".mu_api"))) void mu_api_table(void) {
+__attribute__((naked, used, section(".mu_api"))) void sly_micro_api_table(void) {
     /* magic first: linker relaxation may shrink the jmp to an rjmp, the entry stays at +4 */
-    __asm__ volatile(".byte 'M', 'u', " STR(MU_API_VERSION) ", 0\n jmp mu_spm\n");
+    __asm__ volatile(".byte 'M', 'u', " STR(SLY_MICRO_API_VERSION) ", 0\n jmp sly_micro_spm\n");
 }
 #endif
 
 /* ---- the app record ----------------------------------------------------------------- */
-#if MU_VERIFY
+#if CONFIG_VERIFY
 static void record_write(addr_t len, uint32_t crc) {
-    eeprom_update_dword((uint32_t*)(MU_REC_OFF + 2), (uint32_t)len);
-    eeprom_update_dword((uint32_t*)(MU_REC_OFF + 6), crc);
-#if MU_FEAT_TRIAL
-    eeprom_update_byte((uint8_t*)(MU_REC_OFF + 10), MU_ST_TRIAL);
-    eeprom_update_byte((uint8_t*)(MU_REC_OFF + 11), MU_TRIAL_TRIES);
+    eeprom_update_dword((uint32_t*)(SLY_MICRO_REC_OFF + 2), (uint32_t)len);
+    eeprom_update_dword((uint32_t*)(SLY_MICRO_REC_OFF + 6), crc);
+#if CONFIG_LITE_TRIAL
+    eeprom_update_byte((uint8_t*)(SLY_MICRO_REC_OFF + 10), SLY_MICRO_ST_TRIAL);
+    eeprom_update_byte((uint8_t*)(SLY_MICRO_REC_OFF + 11), CONFIG_LITE_TRIES);
 #else
-    eeprom_update_byte((uint8_t*)(MU_REC_OFF + 10), MU_ST_CONFIRMED);
+    eeprom_update_byte((uint8_t*)(SLY_MICRO_REC_OFF + 10), SLY_MICRO_ST_CONFIRMED);
 #endif
-    eeprom_update_byte((uint8_t*)(MU_REC_OFF + 0), MU_REC_MAGIC0);
-    eeprom_update_byte((uint8_t*)(MU_REC_OFF + 1), MU_REC_MAGIC1);
+    eeprom_update_byte((uint8_t*)(SLY_MICRO_REC_OFF + 0), SLY_MICRO_REC_MAGIC0);
+    eeprom_update_byte((uint8_t*)(SLY_MICRO_REC_OFF + 1), SLY_MICRO_REC_MAGIC1);
 }
 #endif
 
-/* Is there an app worth starting? Sets MU_HF_* flags. Doesn't spend trials. */
+/* Is there an app worth starting? Sets SLY_MICRO_HF_* flags. Doesn't spend trials. */
 static uint8_t app_check(st_t* s) {
     (void)s;
-#if MU_VERIFY
-    if (eeprom_read_byte((const uint8_t*)MU_REC_OFF) == MU_REC_MAGIC0 &&
-        eeprom_read_byte((const uint8_t*)(MU_REC_OFF + 1)) == MU_REC_MAGIC1) {
-        uint32_t len32 = ee32(MU_REC_OFF + 2);
+#if CONFIG_VERIFY
+    if (eeprom_read_byte((const uint8_t*)SLY_MICRO_REC_OFF) == SLY_MICRO_REC_MAGIC0 &&
+        eeprom_read_byte((const uint8_t*)(SLY_MICRO_REC_OFF + 1)) == SLY_MICRO_REC_MAGIC1) {
+        uint32_t len32 = ee32(SLY_MICRO_REC_OFF + 2);
         addr_t len = (addr_t)len32;
-        if (len == 0 || len32 > MU_BOOT_START || crc_flash(0, len) != ee32(MU_REC_OFF + 6)) return 0;
-        s->flags |= MU_HF_VERIFIED;
-#if MU_FEAT_TRIAL
-        if (eeprom_read_byte((const uint8_t*)(MU_REC_OFF + 10)) == MU_ST_TRIAL) {
-            if (eeprom_read_byte((const uint8_t*)(MU_REC_OFF + 11)) == 0) return 0;     /* never confirmed */
-            s->flags |= MU_HF_TRIAL;
+        if (len == 0 || len32 > SLY_MICRO_BOOT_START || crc_flash(0, len) != ee32(SLY_MICRO_REC_OFF + 6)) return 0;
+        s->flags |= SLY_MICRO_HF_VERIFIED;
+#if CONFIG_LITE_TRIAL
+        if (eeprom_read_byte((const uint8_t*)(SLY_MICRO_REC_OFF + 10)) == SLY_MICRO_ST_TRIAL) {
+            if (eeprom_read_byte((const uint8_t*)(SLY_MICRO_REC_OFF + 11)) == 0) return 0;     /* never confirmed */
+            s->flags |= SLY_MICRO_HF_TRIAL;
         }
 #endif
         return 1;
     }
-    s->flags |= MU_HF_NO_RECORD;
+    s->flags |= SLY_MICRO_HF_NO_RECORD;
 #endif
     return pgm_read_word(0) != 0xFFFF;
 }
 
 /* ---- staged update: the app wrote an image to the upper half -------------------------- */
-#if MU_FEAT_STAGED
-#define STAGE_BASE  ((MU_BOOT_START / 2) & ~(uint32_t)(SPM_PAGESIZE - 1))
+#if CONFIG_STAGED_UPDATE
+#define STAGE_BASE  ((SLY_MICRO_BOOT_START / 2) & ~(uint32_t)(SPM_PAGESIZE - 1))
 static uint8_t stage_install(st_t* s, uint8_t* buf) {
-    if (eeprom_read_byte((const uint8_t*)(MU_REC_OFF + 12)) != MU_STAGE_MAGIC) return 0;
-    uint32_t len32 = ee32(MU_STAGE_OFF), crc = ee32(MU_STAGE_OFF + 4);
+    if (eeprom_read_byte((const uint8_t*)(SLY_MICRO_REC_OFF + 12)) != SLY_MICRO_STAGE_MAGIC) return 0;
+    uint32_t len32 = ee32(SLY_MICRO_STAGE_OFF), crc = ee32(SLY_MICRO_STAGE_OFF + 4);
     addr_t len = (addr_t)len32;
-    if (len == 0 || len32 > MU_BOOT_START - STAGE_BASE || crc_flash(STAGE_BASE, len) != crc) {
-        eeprom_update_byte((uint8_t*)(MU_REC_OFF + 12), 0xFF);   /* nothing (valid) to install */
+    if (len == 0 || len32 > SLY_MICRO_BOOT_START - STAGE_BASE || crc_flash(STAGE_BASE, len) != crc) {
+        eeprom_update_byte((uint8_t*)(SLY_MICRO_REC_OFF + 12), 0xFF);   /* nothing (valid) to install */
         return 0;
     }
     /* copy; a power cut here just repeats the copy on the next boot */
@@ -234,17 +234,17 @@ static uint8_t stage_install(st_t* s, uint8_t* buf) {
     }
     if (crc_flash(0, len) != crc) return 0;                      /* didn't take: try again next boot */
     record_write(len, crc);
-    eeprom_update_byte((uint8_t*)(MU_REC_OFF + 12), 0xFF);
-    s->flags |= MU_HF_INSTALLED;
+    eeprom_update_byte((uint8_t*)(SLY_MICRO_REC_OFF + 12), 0xFF);
+    s->flags |= SLY_MICRO_HF_INSTALLED;
     return 1;
 }
 #endif
 
 /* ---- UART + timeout ticks ---------------------------------------------------------------- */
-#if MU_FEAT_STK500
+#if CONFIG_STK500
 static void uart_init(void) {
     UCSR0A = _BV(U2X0);
-    UBRR0 = (uint16_t)((F_CPU + 4UL * MB_UART_BAUD) / (8UL * MB_UART_BAUD) - 1);
+    UBRR0 = (uint16_t)((F_CPU + 4UL * CONFIG_BAUD) / (8UL * CONFIG_BAUD) - 1);
     UCSR0C = _BV(UCSZ01) | _BV(UCSZ00);
     UCSR0B = _BV(RXEN0) | _BV(TXEN0);
     TCCR1A = 0;
@@ -266,10 +266,10 @@ static uint8_t getch(st_t* s) {
         if (TIFR1 & _BV(OCF1A)) {
             TIFR1 = _BV(OCF1A);
             if ((s->idle & 7) == 0) LED_TOGGLE();
-            if (++s->idle >= TICKS(MU_TIMEOUT_MS)) {
+            if (++s->idle >= TICKS(CONFIG_TIMEOUT_MS)) {
                 if (s->app_ok) reset_into_app(s, 'R');       /* nobody came: run the app */
                 s->idle = 0;
-#if !MU_FEAT_NOAPP_STAY
+#if !CONFIG_NOAPP_STAY
                 wdt_reset_now();
 #endif
             }
@@ -332,9 +332,9 @@ static void __attribute__((noreturn)) loader(st_t* s, uint8_t* buf) {
             sync_ok(s);
             if (type == 'F') {
                 page_write(addr, buf);
-                if (addr < MU_BOOT_START && addr + SPM_PAGESIZE > s->top) s->top = addr + SPM_PAGESIZE;
+                if (addr < SLY_MICRO_BOOT_START && addr + SPM_PAGESIZE > s->top) s->top = addr + SPM_PAGESIZE;
             }
-#if MU_FEAT_EEPROM
+#if CONFIG_EEPROM_RW
             else if (type == 'E') {
                 for (uint16_t i = 0; i < len && i < SPM_PAGESIZE; i++)
                     eeprom_update_byte((uint8_t*)(uint16_t)(addr + i), buf[i]);
@@ -346,7 +346,7 @@ static void __attribute__((noreturn)) loader(st_t* s, uint8_t* buf) {
             uint8_t type = getch(s);
             sync_ok(s);
             for (uint16_t i = 0; i < len; i++) {
-#if MU_FEAT_EEPROM
+#if CONFIG_EEPROM_RW
                 if (type == 'E') { putch(eeprom_read_byte((const uint8_t*)(uint16_t)(addr + i))); continue; }
 #else
                 (void)type;
@@ -355,13 +355,13 @@ static void __attribute__((noreturn)) loader(st_t* s, uint8_t* buf) {
             }
         } else if (ch == 'u') {                              /* READ_SIGN */
             sync_ok(s);
-            putch(MU_SIG0);
-            putch(MU_SIG1);
-            putch(MU_SIG2);
+            putch(SLY_MICRO_SIG0);
+            putch(SLY_MICRO_SIG1);
+            putch(SLY_MICRO_SIG2);
         } else if (ch == 'Q') {                              /* LEAVE_PROGMODE: done */
             sync_ok(s);
             putch(STK_OK);
-#if MU_VERIFY
+#if CONFIG_VERIFY
             if (s->top) record_write(s->top, crc_flash(0, s->top));
 #endif
             reset_into_app(s, 'G');                          /* the app starts from a real reset */
@@ -371,20 +371,20 @@ static void __attribute__((noreturn)) loader(st_t* s, uint8_t* buf) {
         putch(STK_OK);
     }
 }
-#endif /* MU_FEAT_STK500 */
+#endif /* CONFIG_STK500 */
 
 /* ---- start the app ----------------------------------------------------------------------- */
 static void start_app(st_t* s) {
-#if MU_FEAT_TRIAL
-    if (s->flags & MU_HF_TRIAL) {                            /* spend the try before it runs */
-        uint8_t left = eeprom_read_byte((const uint8_t*)(MU_REC_OFF + 11));
-        eeprom_update_byte((uint8_t*)(MU_REC_OFF + 11), left ? left - 1 : 0);
+#if CONFIG_LITE_TRIAL
+    if (s->flags & SLY_MICRO_HF_TRIAL) {                            /* spend the try before it runs */
+        uint8_t left = eeprom_read_byte((const uint8_t*)(SLY_MICRO_REC_OFF + 11));
+        eeprom_update_byte((uint8_t*)(SLY_MICRO_REC_OFF + 11), left ? left - 1 : 0);
         wdt_enable(WDTO_8S);                                 /* a hang is a failed try too */
     }
 #endif
     /* peripherals are at their reset values: this boot never touched them */
-#if MU_FEAT_HANDOFF
-    GPIOR0 = MU_HANDOFF_SIG;
+#if CONFIG_LITE_HANDOFF
+    GPIOR0 = SLY_MICRO_HANDOFF_SIG;
     GPIOR1 = s->mcusr;
     GPIOR2 = s->flags;
 #endif
@@ -395,8 +395,8 @@ static void start_app(st_t* s) {
 /* ---- reset ------------------------------------------------------------------------------- */
 /* The first instruction at the boot reset address: zero register, stack below
  * the words that survive a watchdog reset, then the real entry. */
-static void mu_main(void) __attribute__((noreturn, used, noinline));
-void __attribute__((naked, used, section(".init9"))) mu_entry(void) {
+static void sly_micro_main(void) __attribute__((noreturn, used, noinline));
+void __attribute__((naked, used, section(".init9"))) sly_micro_entry(void) {
     __asm__ volatile(
         "clr __zero_reg__\n"
         "out __SREG__, __zero_reg__\n"
@@ -404,10 +404,10 @@ void __attribute__((naked, used, section(".init9"))) mu_entry(void) {
         "ldi r29, hi8(%0)\n"
         "out __SP_L__, r28\n"
         "out __SP_H__, r29\n"
-        "jmp mu_main\n" ::"i"(RAMEND - MU_RAM_RESERVED));
+        "jmp sly_micro_main\n" ::"i"(RAMEND - SLY_MICRO_RAM_RESERVED));
 }
 
-static void mu_main(void) {
+static void sly_micro_main(void) {
     st_t st;
     st_t* s = &st;
     uint8_t buf[SPM_PAGESIZE];
@@ -419,36 +419,36 @@ static void mu_main(void) {
     MCUSR = 0;
     wdt_disable();                                       /* a watchdog reset leaves it running */
 
-    volatile uint32_t* req = (volatile uint32_t*)MU_REQ_ADDR;
-    volatile uint8_t* go = (volatile uint8_t*)MU_GO_ADDR;
-    uint8_t requested = *req == MU_REQ_MAGIC;
+    volatile uint32_t* req = (volatile uint32_t*)SLY_MICRO_REQ_ADDR;
+    volatile uint8_t* go = (volatile uint8_t*)SLY_MICRO_GO_ADDR;
+    uint8_t requested = *req == SLY_MICRO_REQ_MAGIC;
     uint8_t run_now = go[0] == 'M' && go[1] == 'u' && (go[2] == 'G' || go[2] == 'R') && (s->mcusr & _BV(WDRF));
     if (run_now) {
-        if (go[2] == 'G') s->flags |= MU_HF_UPLOADED;
+        if (go[2] == 'G') s->flags |= SLY_MICRO_HF_UPLOADED;
         s->mcusr = go[3];                                /* the reset the app should hear about */
     }
     *req = 0;
     go[0] = 0;
-#if MU_FEAT_STAGED
+#if CONFIG_STAGED_UPDATE
     stage_install(s, buf);
 #endif
     s->app_ok = app_check(s);
     uint8_t listen;
-#if MU_ENTRY == 1                                        /* every reset, except the app's own watchdog */
+#if CONFIG_ENTRY == 1                                        /* every reset, except the app's own watchdog */
     listen = !(s->mcusr & _BV(WDRF));
 #else                                                    /* reset pin / DTR only */
     listen = (s->mcusr & _BV(EXTRF)) != 0;
 #endif
-#if MU_FEAT_APP_REQUEST
+#if CONFIG_APP_REQUEST
     listen |= requested;
 #else
     (void)requested;
 #endif
     if (run_now) listen = 0;
-#if MU_FEAT_NOAPP_STAY
+#if CONFIG_NOAPP_STAY
     if (!s->app_ok) listen = 1;
 #endif
-#if MU_FEAT_STK500
+#if CONFIG_STK500
     if (listen) loader(s, buf);
 #else
     (void)listen;

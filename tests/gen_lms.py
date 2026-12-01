@@ -52,7 +52,7 @@ def rfc_cases(path):
 def split_hss(pub_hex, sig_hex, msg_hex):
     """Two-level HSS -> [(lms_pub, msg, lms_sig)] for each level (RFC 8554 section 6.3)"""
     sys.path.insert(0, os.path.join(HERE, "..", "tools"))
-    import mb_lms
+    import sly_lms
     pub, sig, msg = bytes.fromhex(pub_hex), bytes.fromhex(sig_hex), bytes.fromhex(msg_hex)
     levels = int.from_bytes(pub[:4], "big")
     assert levels == 2 and int.from_bytes(sig[:4], "big") == 1
@@ -62,11 +62,11 @@ def split_hss(pub_hex, sig_hex, msg_hex):
     for lvl in range(levels):
         lt0 = int.from_bytes(pub0[:4], "big")
         ot0 = int.from_bytes(sig[at + 4:at + 8], "big")
-        n = mb_lms.sig_len(lt0, ot0)
+        n = sly_lms.sig_len(lt0, ot0)
         s = sig[at:at + n]
         at += n
         if lvl < levels - 1:
-            m = mb_lms.LMS_TYPES[int.from_bytes(sig[at:at + 4], "big")][1]
+            m = sly_lms.LMS_TYPES[int.from_bytes(sig[at:at + 4], "big")][1]
             nxt = sig[at:at + 24 + m]
             at += 24 + m
             out.append((pub0, nxt, s))

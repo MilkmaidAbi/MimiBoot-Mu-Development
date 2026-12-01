@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 typedef uint64_t u64;
-u64 mb_udiv64(u64 n, u64 d, u64 *rem)
+u64 sly_udiv64(u64 n, u64 d, u64 *rem)
 {
     u64 q = 0, r = 0;
     if (!d) {
@@ -26,16 +26,16 @@ u64 mb_udiv64(u64 n, u64 d, u64 *rem)
 #ifdef __riscv
 u64 __udivdi3(u64 n, u64 d)
 {
-    return mb_udiv64(n, d, 0);
+    return sly_udiv64(n, d, 0);
 }
 u64 __umoddi3(u64 n, u64 d)
 {
     u64 r;
-    mb_udiv64(n, d, &r);
+    sly_udiv64(n, d, &r);
     return r;
 }
 u64 __udivmoddi4(u64 n, u64 d, u64 *r)
 {
-    return mb_udiv64(n, d, r);
+    return sly_udiv64(n, d, r);
 }
 #endif
