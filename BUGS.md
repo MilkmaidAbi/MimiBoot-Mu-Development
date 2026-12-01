@@ -66,12 +66,13 @@ found by reading the code only.
    a short app watchdog, `sly_client_reboot()` could turn into a watchdog reset
    that the crash-loop guard counts. Not run on hardware.
 
-9. **An AVR build too big for its boot section fails at link time, not with the
+9. **FIXED: An AVR build too big for its boot section failed at link time, not with the
    configurator's message** (`tools/mu/avr.py`). With SPM_API the measuring link
    already places `.mu_api` at FLASHEND-7, so a build that can't fit (the
    ATmega168's staged-update build: 2052 B for a 2048 B maximum) stops with
    "section .mu_api overlaps section .text" instead of "doesn't fit the largest
-   boot section". Measure without the fixed placement first.
+   boot section". The measuring link no longer pins the table; the build now says
+   "2052 bytes don't fit the largest boot section (2048)". AVR images unchanged.
 
 ## Documentation
 

@@ -36,7 +36,9 @@ def build_avr(cfg: Config, out: Path, log=print) -> dict:
     srcs = kbuild.sources("boot", kbuild.symbols(cfg))
     out.mkdir(parents=True, exist_ok=True)
 
-    def link(boot):
+    def link(boot, measure=False):
+        """measure: link anywhere to learn the size; the API table isn't pinned to the end of flash
+        then, or a build too big for any section would stop at an overlap instead of saying so"""
         hdr = out / "mu_config.h"
         hdr.write_text(gen.avr_header(cfg, boot))
         elf = out / "mimiboot-lite.elf"
@@ -45,13 +47,13 @@ def build_avr(cfg: Config, out: Path, log=print) -> dict:
                "-nostartfiles", "-Wl,--gc-sections",
                f"-Wl,--section-start=.text=0x{flash - boot:x}", f"-Wl,-Map={(out / 'mimiboot-lite.map').as_posix()}"]
         if api:
-            cmd += [f"-Wl,--section-start=.mu_api=0x{flash - 8:x}", "-Wl,-u,sly_micro_api_table"]
+            cmd += ["-Wl,-u,sly_micro_api_table"] + ([] if measure else [f"-Wl,--section-start=.mu_api=0x{flash - 8:x}"])
         cmd += ["-o", elf]
         _run(cmd, cwd=ROOT)
         return elf
 
     # measure in the largest section, then use the smallest that fits
-    elf = link(sizes[-1])
+    elf = link(sizes[-1], measure=True)
     used = _sizes(gcc, elf)["sections"].get(".text", 0) + (8 if api else 0)
     boot = next((b for b in sizes if b >= used), None)
     if boot is None:
