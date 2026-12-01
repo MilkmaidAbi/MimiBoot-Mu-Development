@@ -145,6 +145,13 @@ static bool admit(const sly_platform_t *p, sly_bcl_rec_t *r, sly_slot_info_t inf
         return false;
     }
 #endif
+    // Golden never goes back below the protected floor. reconcile() checks it only for
+    // images the log hasn't seen, and the log is the app's to write: a record calling an
+    // older golden image NEW would get past it. The protected copy can't be written that way.
+    if (sly_slot_role(p, slot) == SLY_ROLE_GOLDEN && info[slot].hdr.version < hw_floor[SLY_FLOOR_GOLDEN]) {
+        mark_bad(r, slot, SLY_BAD_GOLDEN_OLD);
+        return false;
+    }
     sly_checking_slot = (uint8_t)slot; // a fault from here on is this image's flash
     bool ok = verify(p, r, info, slot);
     sly_checking_slot = SLY_SLOT_NONE;

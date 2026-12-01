@@ -405,6 +405,21 @@ static void test_protected_floors(void) {
     wipe_log();
     install_raw(SLY_SLOT_GOLDEN, "rescue", SLY_VERSION(1, 1, 0), 0, 6, 20000);
     CHECK(boot() == -SIM_ROM && log_now().slot[SLY_SLOT_GOLDEN].bad_reason == SLY_BAD_GOLDEN_OLD, "older golden refused after a log wipe");
+    {   // the app can write the log: a record calling that older golden NEW must not get it booted (BUGS.md 2)
+        sly_bcl_t b;
+        sly_bcl_load(&b, &sim_port);
+        sly_bcl_rec_t r = b.cur;
+        sly_slot_info_t in;
+        sly_image_read_header(&sim_port, SLY_SLOT_GOLDEN, &in);
+        sly_slot_rec_t* g = &r.slot[SLY_SLOT_GOLDEN];
+        g->image_id = sly_image_id(&in.hdr);
+        g->state = SLY_ST_NEW;
+        g->bad_reason = SLY_BAD_NONE;
+        g->tries_left = CONFIG_TRIES;
+        CHECK(sly_bcl_commit(&b, &r) == SLY_OK, "forged log record written");
+        CHECK(boot() == -SIM_ROM && log_now().slot[SLY_SLOT_GOLDEN].bad_reason == SLY_BAD_GOLDEN_OLD,
+              "a log record can't bring back a golden below the protected floor");
+    }
     install_raw(SLY_SLOT_GOLDEN, "rescue", SLY_VERSION(1, 2, 0), 0, 5, 20000);
     wipe_log();
     CHECK(boot() == SLY_SLOT_GOLDEN, "the same golden version comes back fine");

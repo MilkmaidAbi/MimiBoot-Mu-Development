@@ -20,11 +20,12 @@ found by reading the code only.
    Now only the protected area's counter counts; `tests/test_profile.c`
    checks all three placements in every profile with MCUboot images.
 
-2. **Golden version floor not re-checked once the log knows the image**
+2. **FIXED: Golden version floor not re-checked once the log knows the image**
    `golden_too_old()` (`kernel/policy.c`) runs only in `reconcile()` for images
    the log hasn't seen; `admit()` never checks golden against the protected
-   golden floor. A log record (app-writable) that marks an older golden image
-   NEW boots it.
+   golden floor. A log record (app-writable) that marked an older golden image
+   NEW booted it. `admit()` now refuses a golden image below the protected
+   floor on every boot (test: a forged log record in `tests/test_mimiboot.c`).
 
 3. **FIXED: An SMP upload could erase the active, confirmed image**
    `proto/smp.c` `image_erase()` refused the active GOOD slot, but
