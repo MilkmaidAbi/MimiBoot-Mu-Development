@@ -54,12 +54,15 @@ found by reading the code only.
    marked "bad hash" (failed closed). Now the copy is hashed with the header and
    TLVs from flash around it, as the digest defines (`tests/test_profile.c`).
 
-7. **Console unlock challenge can repeat on chips without a hardware RNG**
+7. **FIXED: Console unlock challenge could repeat on chips without a hardware RNG**
    (`console/console.c` `make_nonce`, every chip but nRF) The nonce is built
    from the boot count, a session counter and milliseconds since reset. The
    boot count doesn't change while the board sits at the console, so a
    recorded unlock can be replayed after a reset at the same millisecond.
    docs/SECURITY.md says an attacker would first need to reset the boot log.
+   Now, without a hardware RNG, a challenge first writes a log record and mixes
+   in its sequence number, which only grows: no challenge comes back after a
+   reset. If the record can't be written there is no challenge (`tests/test_auth.c`).
 
 8. **nRF watchdog not fed during signature and hash checks**
    The nRF WDT survives a soft reset. The bootloader feeds it at start, in the

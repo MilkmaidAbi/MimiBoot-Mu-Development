@@ -676,14 +676,23 @@ static uint8_t unlock_fails;
 static bool console_locked(void) { return !unlocked; }
 
 // 32 bytes that never repeat: hardware randomness where the port has it, mixed
-// with the boot count, a per-session counter and the clock. (Without a
-// hardware RNG this is only as good as those: docs/SECURITY.md.)
-static void make_nonce(const sly_platform_t* p, const sly_bcl_t* log, uint8_t out[32]) {
+// with the boot count, a per-session counter and the clock. Without a hardware
+// RNG those could come back after a reset (same boot count, same session, same
+// millisecond), so the boot log first takes a record: its sequence number only
+// ever grows, so no challenge is ever made twice (unless someone who can write
+// the flash wipes the log: docs/SECURITY.md). No record, no challenge.
+static int make_nonce(const sly_platform_t* p, sly_bcl_t* log, uint8_t out[32]) {
     static uint32_t session;
     uint8_t rnd[32];
     memset(rnd, 0, sizeof rnd);
-    if (p->sys->random) p->sys->random(rnd, sizeof rnd);
-    uint32_t extra[3] = { log->cur.boot_count, ++session, p->sys->time_ms ? p->sys->time_ms() : 0 };
+    if (p->sys->random) {
+        p->sys->random(rnd, sizeof rnd);
+    } else {
+        sly_bcl_rec_t r = log->cur;
+        if (sly_bcl_commit(log, &r) != SLY_OK)
+            return SLY_E_IO;
+    }
+    uint32_t extra[4] = { log->cur.boot_count, ++session, p->sys->time_ms ? p->sys->time_ms() : 0, log->cur.seq };
     sly_sha256_t s;
     sly_sha256_init(&s);
     sly_sha256_update(&s, rnd, sizeof rnd);
@@ -691,13 +700,14 @@ static void make_nonce(const sly_platform_t* p, const sly_bcl_t* log, uint8_t ou
     sly_sha256_update(&s, p->target, strlen(p->target));
     sly_sha256_final(&s, out);
     memset(rnd, 0, sizeof rnd);
+    return SLY_OK;
 }
 
 static int hexval(int c) {
     return c >= '0' && c <= '9' ? c - '0' : (c | 0x20) >= 'a' && (c | 0x20) <= 'f' ? (c | 0x20) - 'a' + 10 : -1;
 }
 
-static void cmd_unlock(const sly_platform_t* p, const sly_bcl_t* log) {
+static void cmd_unlock(const sly_platform_t* p, sly_bcl_t* log) {
     if (unlocked) { put(p, "MB UNLOCKED (already)\n"); return; }
     if (unlock_fails >= UNLOCK_MAX_FAILS) { put(p, "MB ERR locked out until reset\n"); return; }
     if (!p->trust->unlock_keys || !p->trust->unlock_keys->count) { put(p, "MB ERR this build has no unlock keys\n"); return; }
@@ -705,7 +715,7 @@ static void cmd_unlock(const sly_platform_t* p, const sly_bcl_t* log) {
     memset(&msg, 0, sizeof msg);
     memcpy(msg.domain, UNLOCK_DOMAIN, sizeof UNLOCK_DOMAIN);
     strncpy(msg.target, p->target, sizeof msg.target);
-    make_nonce(p, log, msg.nonce);
+    if (make_nonce(p, log, msg.nonce) != SLY_OK) { put(p, "MB ERR can't make a fresh challenge (log write)\n"); return; }
     sly_printf(p, "MB CHALLENGE %.16s ", p->target);
     for (int i = 0; i < 32; i++) sly_printf(p, "%02x", msg.nonce[i]);
     put(p, "\n");

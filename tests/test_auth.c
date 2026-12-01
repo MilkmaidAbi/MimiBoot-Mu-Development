@@ -85,17 +85,28 @@ int main(void) {
     CHECK(strstr(sim.out, "locked: editing args") != NULL, "menu 'e' (edit args) refused");
     CHECK(console("u") != SIM_ROM && strstr(sim.out, "locked: the ROM loader"), "menu 'u' (ROM loader) refused");
 
+    printf("console lock: no hardware RNG, so a challenge takes a log record first (BUGS.md 7)\n");
+    {
+        sly_bcl_load(&log, &sim_port);
+        uint32_t seq0 = log.cur.seq;
+        console("c\runlock\rx\r");              // (one bad answer: the lockout counts below start at 2)
+        sly_bcl_load(&log, &sim_port);
+        CHECK(strstr(sim.out, "MB CHALLENGE sim ") != NULL && log.cur.seq == seq0 + 1,
+              "the log's sequence number (only ever grows) went into the challenge: %u -> %u",
+              (unsigned)seq0, (unsigned)log.cur.seq);
+    }
+
     printf("console lock: bad answers, lockout\n");
     console("c\runlock\rnot-a-signature\r");
     CHECK(strstr(sim.out, "MB CHALLENGE sim ") != NULL, "challenge names the target");
-    CHECK(strstr(sim.out, "MB ERR bad response (1 of 5)") != NULL, "garbage answer refused");
+    CHECK(strstr(sim.out, "MB ERR bad response (2 of 5)") != NULL, "garbage answer refused");
     static char zero[600] = "c\runlock\r";
     for (int i = 0; i < 128; i++) strcat(zero, "0");
     strcat(zero, "\runlock\r");
     for (int i = 0; i < 128; i++) strcat(zero, "a");
     strcat(zero, "\runlock\r1\runlock\r2\runlock\rerase g\r");
     console(zero);
-    CHECK(strstr(sim.out, "(2 of 5)") && strstr(sim.out, "(5 of 5)"), "well-formed wrong signatures refused");
+    CHECK(strstr(sim.out, "(3 of 5)") && strstr(sim.out, "(5 of 5)"), "well-formed wrong signatures refused");
     CHECK(strstr(sim.out, "MB ERR locked out until reset") != NULL, "sixth attempt: locked out");
     CHECK(!strstr(sim.out, "erase slot g?"), "still locked");
     console("c\runlock\r");
