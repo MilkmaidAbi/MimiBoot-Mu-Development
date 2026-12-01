@@ -64,7 +64,10 @@ def _emit_json(obj):
 
 
 def config_path(a) -> Path:
-    return Path(a.config or os.environ.get("SLY_CONFIG") or ".config")
+    p = Path(a.config or os.environ.get("SLY_CONFIG") or ".config")
+    if p.is_dir():                      # ~/.config, say: mu was run in the home folder
+        raise Fail(f"{p} is a directory, not a config file: run mu in a project folder, or pass -c FILE")
+    return p
 
 
 def load(a, db: Db) -> Config:

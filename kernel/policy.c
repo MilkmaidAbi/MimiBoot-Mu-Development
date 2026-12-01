@@ -721,6 +721,7 @@ static int hash_ram(const sly_platform_t *p, const void *mem, uint32_t len, uint
     return SLY_OK;
 }
 
+#if CONFIG_IMG_MCUBOOT
 // feed `len` bytes of flash into a hash
 static int hash_flash_part(const sly_platform_t *p, uint32_t off, uint32_t len, sly_sha256_t *s) {
     uint8_t buf[64];
@@ -734,6 +735,7 @@ static int hash_flash_part(const sly_platform_t *p, uint32_t off, uint32_t len, 
     }
     return SLY_OK;
 }
+#endif
 
 // copy a RAM image's payload from its slot and check the copy (that is what runs)
 static int stage_ram(const sly_platform_t *p, int slot, const sly_slot_info_t *in) {
@@ -752,6 +754,9 @@ static int stage_ram(const sly_platform_t *p, int slot, const sly_slot_info_t *i
     if (start == pay && end == pend) {
         hash_ram(p, dst, hdr->payload_size, got);           // the digest is the payload's (MimiBoot images)
     } else {
+#if !CONFIG_IMG_MCUBOOT
+        return SLY_E_CORRUPT;                               // only MCUboot digests cover more than the payload
+#else
         // the digest covers more than the payload (MCUboot: header + image + protected TLVs):
         // the bytes around the image from flash, the image itself from the copy in RAM
         if (start > pay || end < pend)
@@ -764,6 +769,7 @@ static int stage_ram(const sly_platform_t *p, int slot, const sly_slot_info_t *i
         if (hash_flash_part(p, base + pend, end - pend, &s) != SLY_OK)
             return SLY_E_IO;
         sly_sha256_final(&s, got);
+#endif
     }
     if (sly_ct_diff(got, hdr->sha256, 32) != 0)
         return SLY_E_CORRUPT;

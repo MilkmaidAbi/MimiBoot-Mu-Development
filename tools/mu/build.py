@@ -442,6 +442,14 @@ def build(cfg: Config, out: Path | None = None, log=print, config_path: Path | N
             info = build_mcu(cfg, out, log)
         except LayoutError as e:
             raise BuildError(f"flash layout: {e} (fewer slots, CFG_FILE off, or a smaller BOOT_SIZE)") from None
+        except BuildError as e:
+            # the measuring link fitted, the final one (alignment, padding) didn't: say it our way
+            m = re.search(r"region `(FLASH|RAM)' overflowed by (\d+) bytes", str(e))
+            if not m:
+                raise
+            what = "bootloader" if m.group(1) == "FLASH" else "bootloader's RAM"
+            raise BuildError(f"the {what} is {m.group(2)} bytes over its region: turn features off (`mu space` shows "
+                             "what costs most) or set BOOT_SIZE bigger") from None
     elif kind == "pico":
         info = build_pico(cfg, out, log)
     elif kind == "avr":
