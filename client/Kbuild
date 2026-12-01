@@ -1,0 +1,2 @@
+# The library apps link: reading the boot state, confirming, requests, the control file
+client-$(CONFIG_KERNEL_FULL) += sly_client.c sly_ctl.c

@@ -356,12 +356,7 @@ def samd_macros(cfg: Config) -> list[str]:
 
 
 # the console over native USB (CONSOLE_USB, SAM D): TinyUSB 0.21.0 vendored, plus the glue
-USB_SOURCES = ["third_party/tinyusb/src/tusb.c", "third_party/tinyusb/src/common/tusb_fifo.c",
-               "third_party/tinyusb/src/device/usbd.c",
-               "third_party/tinyusb/src/class/cdc/cdc_device.c",
-               "third_party/tinyusb/src/portable/microchip/samd/dcd_samd.c", "drivers/usb/samd-cdc.c"]
-
-
+# (drivers/usb/Kbuild names the sources; these are the include paths they need)
 def usb_includes(cfg: Config) -> list[str]:
     series = cfg.t.get("series")
     return ["-Ithird_party/tinyusb/src", "-Idrivers/usb/samd", "-Ithird_party/cmsis/Include",
@@ -563,16 +558,14 @@ def mcu_outputs(cfg: Config, lay: Layout, out: Path, loader_ram: int | None = No
     (out / "client.txt").write_text(client_recipe(cfg, out))
 
 
-VENDOR_FLASH = {"stm32": "drivers/flash/stm32-flash.c", "nrf": "drivers/flash/nrf-nvmc.c", "samd": "drivers/flash/samd-nvmctrl.c"}
-CLIENT_CORE = ["crypto/hash.c", "crypto/ed25519.c", "kernel/image.c", "state/bootlog.c", "state/config.c",
-               "kernel/control.c", "state/grub.c", "proto/recv.c", "crypto/enc.c", "crypto/lms.c", "kernel/formats.c", "state/store.c", "crypto/ecdsa.c", "kernel/platform.c", "client/sly_client.c", "client/sly_ctl.c",
-               "arch/arm/cortex-m/platform.c"]
 CHUNK = {"stm32": "8 bytes (L4/G0/G4 program 8 bytes once per erase)", "nrf": "4 bytes",
          "samd": "64 bytes on SAM D21 (a page is written once per erase), 16 on SAM D51 (ECC quad-words)"}
 
 
 def client_sources(cfg: Config) -> list[str]:
-    return CLIENT_CORE + [VENDOR_FLASH[cfg.t.get("vendor")]]
+    """the client library for this board: the client- lists of the Kbuild files"""
+    from . import kbuild
+    return kbuild.sources("client", kbuild.symbols(cfg))
 
 
 def client_recipe(cfg: Config, out: Path) -> str:

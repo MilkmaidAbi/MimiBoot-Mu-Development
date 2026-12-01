@@ -25,6 +25,7 @@ Build
   mu space [-o DIR] [--no-build] [--json]   where the flash and RAM go, and what would free some
   mu layout [--json]                        the flash layout, without building
   mu export FORMAT [-o FILE]                the configuration as json / cmake / make / env / header
+  mu sources [boot|stage0|client]           the files that image is built from (the Kbuild files)
 
 Maintain
   mu toolchains | mu sizes | mu docs | mu site DIR
@@ -615,6 +616,20 @@ def cmd_layout(a, db: Db):
     sys.stdout.write(txt)
 
 
+def cmd_sources(a, db: Db):
+    from . import kbuild
+    cfg = load(a, db)
+    try:
+        files = kbuild.sources(a.image, kbuild.symbols(cfg))
+    except kbuild.KbuildError as e:
+        raise Fail(f"Kbuild: {e}")
+    if a.json:
+        return _emit_json(files)
+    sys.stdout.write(kbuild.render(files, a.format, db.root if a.absolute else None))
+    if a.format != "list":
+        sys.stdout.write("\n")
+
+
 def cmd_export(a, db: Db):
     cfg = load(a, db)
     out = Path(a.build_dir) if a.build_dir else cfg.output_dir()
@@ -741,6 +756,10 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--no-build", action="store_true", help="report on the build already in the folder")
     s = cmd("layout", cmd_layout, "the flash layout, without building", True)
     s.add_argument("-o", "--out", help="also write layout.json, app-slot-*.ld and the Zephyr overlay there")
+    s = cmd("sources", cmd_sources, "the files an image is built from (the Kbuild files, for this .config)", True)
+    s.add_argument("image", nargs="?", default="boot", choices=["boot", "stage0", "client"])
+    s.add_argument("--format", choices=["list", "cmake", "make"], default="list")
+    s.add_argument("--absolute", action="store_true", help="full paths")
     s = cmd("export", cmd_export, "the configuration in another format")
     s.add_argument("format", choices=["json", "cmake", "make", "env", "header"])
     s.add_argument("-o", "--output", help="file (default: stdout)")

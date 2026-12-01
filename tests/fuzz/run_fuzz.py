@@ -19,7 +19,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
-from mu.sources import KERNEL  # noqa: E402
+from mu import kbuild  # noqa: E402
+KERNEL = kbuild.sources("boot", {"KERNEL_FULL"})     # the kernel alone, for the host
 TARGETS = ["smp", "recv", "config", "flash"]
 FEATURES = ["-DCONFIG_SMP=1", "-DCONFIG_ENCRYPTED_IMAGES=1", "-DCONFIG_REVOKE=1", "-DCONFIG_ECDSA=1", "-DCONFIG_IMG_MCUBOOT=1", "-DCONFIG_IMG_RAW=1", "-DCONFIG_LMS=1"]
 

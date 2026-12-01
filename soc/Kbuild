@@ -1,0 +1,5 @@
+# SoC code the generated macros can't express
+subdir-$(CONFIG_SOC_STM32)          += st/stm32
+subdir-$(CONFIG_SOC_NRF)            += nordic/nrf
+subdir-$(CONFIG_SOC_SAMD)           += microchip/samd
+subdir-$(CONFIG_SOC_RP2350_RISCV)   += raspberrypi/rp2350

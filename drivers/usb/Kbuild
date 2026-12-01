@@ -1,0 +1,7 @@
+# USB CDC as the console (SAM D): TinyUSB's device stack and its SAM D port
+boot-$(CONFIG_CONSOLE_USB) += $(srctree)/third_party/tinyusb/src/tusb.c \
+                              $(srctree)/third_party/tinyusb/src/common/tusb_fifo.c \
+                              $(srctree)/third_party/tinyusb/src/device/usbd.c \
+                              $(srctree)/third_party/tinyusb/src/class/cdc/cdc_device.c \
+                              $(srctree)/third_party/tinyusb/src/portable/microchip/samd/dcd_samd.c \
+                              samd-cdc.c

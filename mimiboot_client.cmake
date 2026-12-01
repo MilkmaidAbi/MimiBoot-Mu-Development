@@ -8,23 +8,14 @@
 if(NOT TARGET mimiboot_client)
     set(_MB ${CMAKE_CURRENT_LIST_DIR})
     add_library(mimiboot_client INTERFACE)
-    target_sources(mimiboot_client INTERFACE
-        ${_MB}/crypto/hash.c
-        ${_MB}/crypto/ed25519.c
-        ${_MB}/kernel/image.c
-        ${_MB}/state/bootlog.c
-        ${_MB}/kernel/control.c
-        ${_MB}/state/grub.c
-        ${_MB}/state/config.c
-        ${_MB}/proto/recv.c
-        ${_MB}/crypto/enc.c
-        ${_MB}/crypto/lms.c
-        ${_MB}/state/store.c
-        ${_MB}/kernel/formats.c
-        ${_MB}/kernel/platform.c
-        ${_MB}/client/sly_client.c
-        ${_MB}/client/sly_ctl.c
-    )
+    # the client library's sources: the client- lists of the Kbuild files
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    execute_process(COMMAND ${Python3_EXECUTABLE} ${_MB}/tools/mu/kbuild.py client KERNEL_FULL --format cmake --absolute
+                    OUTPUT_VARIABLE _mb_client ERROR_VARIABLE _mb_err RESULT_VARIABLE _mb_rc)
+    if(NOT _mb_rc EQUAL 0)
+        message(FATAL_ERROR "Kbuild: ${_mb_err}")
+    endif()
+    target_sources(mimiboot_client INTERFACE ${_mb_client})
     target_include_directories(mimiboot_client INTERFACE ${_MB} ${_MB}/include)
     if(PICO_PLATFORM STREQUAL "rp2040")
         target_sources(mimiboot_client INTERFACE ${_MB}/soc/raspberrypi/rp2040/rp2040.c)

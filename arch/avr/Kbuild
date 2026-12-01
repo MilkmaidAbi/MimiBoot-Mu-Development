@@ -1,0 +1,2 @@
+# AVR: the reset entry, starting the app
+boot-y += head.S boot.c

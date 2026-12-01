@@ -1,0 +1,4 @@
+# What persists: the boot log, the config file (and its GRUB syntax), the protected store
+boot-$(CONFIG_KERNEL_FULL)   += bootlog.c config.c grub.c store.c
+stage0-$(CONFIG_KERNEL_FULL) += store.c
+client-$(CONFIG_KERNEL_FULL) += bootlog.c config.c grub.c store.c

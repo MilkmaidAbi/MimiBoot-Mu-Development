@@ -1,0 +1,3 @@
+# RP2350 on its RISC-V cores: helpers the kernel needs there (the platform files themselves,
+# rp2350.c and main.c, are added by CMakeLists.txt per Pico SDK target)
+boot-y += rv_helpers.S rv_div64.c

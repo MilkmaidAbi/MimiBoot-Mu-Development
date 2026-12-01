@@ -7,7 +7,7 @@ from pathlib import Path
 from . import gen
 from .build import BuildError, _run, _sizes, _tool, avr_gcc
 from .model import ROOT, Config, parse_size
-from .sources import MICRO_AVR
+from . import kbuild
 
 # -flto: the micro kernel is split into arch / driver / protocol files, and link-time
 # optimisation inlines across them as if they were one
@@ -33,6 +33,7 @@ def build_avr(cfg: Config, out: Path, log=print) -> dict:
     mcu = t.get("mcu")
     f_cpu = t.board.get("f_cpu", 16000000)
     api = bool(cfg.effective("SPM_API"))
+    srcs = kbuild.sources("boot", kbuild.symbols(cfg))
     out.mkdir(parents=True, exist_ok=True)
 
     def link(boot):
@@ -40,7 +41,7 @@ def build_avr(cfg: Config, out: Path, log=print) -> dict:
         hdr.write_text(gen.avr_header(cfg, boot))
         elf = out / "mimiboot-lite.elf"
         cmd = [gcc, f"-mmcu={mcu}", f"-DF_CPU={f_cpu}UL", *CFLAGS,
-               "-include", hdr.as_posix(), "-I.", "-Iinclude", "-Iarch/avr/include", *MICRO_AVR,
+               "-include", hdr.as_posix(), "-I.", "-Iinclude", "-Iarch/avr/include", *srcs,
                "-nostartfiles", "-Wl,--gc-sections",
                f"-Wl,--section-start=.text=0x{flash - boot:x}", f"-Wl,-Map={(out / 'mimiboot-lite.map').as_posix()}"]
         if api:
@@ -82,7 +83,7 @@ def build_avr(cfg: Config, out: Path, log=print) -> dict:
     ld = [f"-Wl,--section-start=.text=0x{flash - boot:x}"]
     if api:
         ld += [f"-Wl,--section-start=.mu_api=0x{flash - 8:x}", "-Wl,-u,sly_micro_api_table"]
-    recipe = {"cc": "avr-gcc", "sources": list(MICRO_AVR),
+    recipe = {"cc": "avr-gcc", "sources": list(srcs),
               "headers": ["include/slyvixen/micro.h", "include/sly/micro.h", "arch/avr/include/sly/arch.h"],
               "cflags": [f"-mmcu={mcu}", f"-DF_CPU={f_cpu}UL", *CFLAGS, "-Iarch/avr/include"],
               "include": "mu_config.h", "ldflags": ["-nostartfiles", "-Wl,--gc-sections", *ld],

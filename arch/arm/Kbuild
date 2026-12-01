@@ -1,0 +1,2 @@
+# Arm: bare-metal Cortex-M (RP boards start through the Pico SDK)
+subdir-$(CONFIG_BUILD_MCU) += cortex-m

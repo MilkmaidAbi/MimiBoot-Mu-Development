@@ -1,0 +1,2 @@
+# GPIO: the board's LED
+boot-$(CONFIG_KERNEL_MICRO) += avr-led.c

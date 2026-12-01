@@ -1,0 +1,4 @@
+# Wire protocols: uploads (mbtool), SMP (mcumgr), STK500v1 (avrdude)
+boot-$(CONFIG_KERNEL_FULL)   += recv.c smp.c
+client-$(CONFIG_KERNEL_FULL) += recv.c
+boot-$(CONFIG_KERNEL_MICRO)  += stk500.c

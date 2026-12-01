@@ -1,0 +1,2 @@
+# Drivers, one directory per device class
+subdir-y += flash serial timer gpio usb

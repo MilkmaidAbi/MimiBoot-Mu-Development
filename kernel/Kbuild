@@ -1,0 +1,6 @@
+# The kernel: the boot decision, image checks and formats, stage 0, the mailbox, control
+boot-$(CONFIG_KERNEL_FULL)   += image.c policy.c control.c formats.c stage0.c mailbox.c platform.c
+stage0-$(CONFIG_KERNEL_FULL) += image.c stage0.c platform.c
+client-$(CONFIG_KERNEL_FULL) += image.c control.c formats.c platform.c
+
+subdir-$(CONFIG_KERNEL_MICRO) += micro

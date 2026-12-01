@@ -1,0 +1,2 @@
+# Serial consoles (ns16550.c: boards/qemu/riscv-virt)
+boot-$(CONFIG_KERNEL_MICRO) += avr-usart.c

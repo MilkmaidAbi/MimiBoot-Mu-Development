@@ -18,10 +18,7 @@ from pathlib import Path
 from . import gen
 from .model import ROOT, Config, parse_sectors, parse_size
 
-from .sources import KERNEL, STAGE0  # noqa: E402
-VENDOR_SOURCES = {"stm32": ["drivers/flash/stm32-flash.c", "soc/st/stm32/periph.c"],
-                  "nrf": ["drivers/flash/nrf-nvmc.c", "soc/nordic/nrf/periph.c"],
-                  "samd": ["drivers/flash/samd-nvmctrl.c", "soc/microchip/samd/periph.c"]}
+from . import kbuild  # noqa: E402  (what to compile: the Kbuild files)
 
 
 class BuildError(Exception):
@@ -153,7 +150,7 @@ def build_mcu(cfg: Config, out: Path, log=print) -> dict:
     # what gets compiled, and how (the source export writes a Makefile from this)
     recipe = {
         "cc": "arm-none-eabi-gcc",
-        "sources": list(KERNEL) + ["arch/arm/cortex-m/platform.c"] + VENDOR_SOURCES[t.get("vendor")],
+        "sources": kbuild.sources("boot", kbuild.symbols(cfg)),
         "headers": ["include/sly/*.h", "include/slyvixen/*.h", "soc/st/stm32/*.h", "third_party/micro-ecc/*"],
         "usb": bool(cfg.effective("CONSOLE_USB")),
         "cflags": [f"-mcpu={cpu}", "-mthumb", "-std=c11", "-Os", "-g", "-Wall", "-Wextra", "-Wno-unused-parameter",
@@ -163,8 +160,7 @@ def build_mcu(cfg: Config, out: Path, log=print) -> dict:
         "ldflags": ["-nostartfiles", "--specs=nano.specs", "--specs=nosys.specs", "-Wl,--gc-sections"],
         "config": "mimiboot_config.h", "linker": "link.ld", "target": "mimiboot",
     }
-    if recipe["usb"]:
-        recipe["sources"] += gen.USB_SOURCES
+    if recipe["usb"]:                   # (its sources come from drivers/usb/Kbuild)
         recipe["cflags"] += gen.usb_includes(cfg)
         recipe["headers"] += ["third_party/tinyusb/src/**/*.h", "drivers/usb/samd/*.h", "third_party/cmsis/Include/**/*.h",
                               f"third_party/microchip/samd{t.get('series')}/include/**/*.h"]
@@ -233,7 +229,7 @@ def _build_two_stage(cfg: Config, out: Path, gcc: str, recipe: dict, ram: int, s
     from .layout import ROLE_STAGE1
     from .model import parse_version_text
     t = cfg.t
-    vendor_src = VENDOR_SOURCES[t.get("vendor")]
+    stage0_src = kbuild.sources("stage0", kbuild.symbols(cfg))
     fb = gen.flash_base(cfg)
 
     def link(lay, loader_ram, length, name, defines, *, origin=0, stage0=False, measure=False):
@@ -241,7 +237,7 @@ def _build_two_stage(cfg: Config, out: Path, gcc: str, recipe: dict, ram: int, s
         hdr.write_text(gen.mcu_header(cfg, lay, loader_ram, gen.STAGE0_OFF if stage0 else None))
         ld = out / f"{name}.ld"
         ld.write_text(gen.mcu_linker(cfg, length, ram, loader_ram, 0 if measure else stack, origin))
-        srcs = (list(STAGE0) + ["arch/arm/cortex-m/platform.c"] + vendor_src) if stage0 else recipe["sources"]
+        srcs = stage0_src if stage0 else recipe["sources"]
         elf = out / f"{name}.elf"
         _run([gcc, *recipe["cflags"], *defines, f'-DSLY_CONFIG_HEADER="{hdr.as_posix()}"', "-I.", "-Iinclude", *srcs,
               *recipe["ldflags"], f"-T{ld.as_posix()}", f"-Wl,-Map={(out / (name + '.map')).as_posix()}", "-o", elf])

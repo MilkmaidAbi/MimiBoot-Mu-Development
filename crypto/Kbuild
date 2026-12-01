@@ -1,0 +1,4 @@
+# Hashes and signatures (stage 0 checks stage 1 with them), image encryption
+boot-$(CONFIG_KERNEL_FULL)   += hash.c ed25519.c ecdsa.c enc.c lms.c
+stage0-$(CONFIG_KERNEL_FULL) += hash.c ed25519.c ecdsa.c lms.c
+client-$(CONFIG_KERNEL_FULL) += hash.c ed25519.c ecdsa.c enc.c lms.c

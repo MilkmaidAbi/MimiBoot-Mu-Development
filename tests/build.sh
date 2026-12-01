@@ -1,13 +1,16 @@
 #!/bin/sh
 # Build and run the host tests (any C11 compiler: gcc, clang, MSYS2 ucrt64 gcc).
-# Needs python for the signed test vectors (made with mbtool's own code).
+# The same as tests/run.py's first half. Needs python (the signed test vectors are
+# made with mbtool's own code; the kernel's sources come from the Kbuild files).
 set -e
 cd "$(dirname "$0")/.."
 CC=${CC:-gcc}
 OUT=${OUT:-tests/mimiboot_tests}
-python tests/gen_signed.py > tests/gen_signed.h
-$CC -std=c11 -O1 -g -Wall -Wextra -Werror -I. -Iinclude \
-    crypto/hash.c crypto/ed25519.c kernel/image.c state/bootlog.c state/config.c kernel/policy.c \
-    proto/recv.c console/console.c kernel/control.c state/grub.c kernel/formats.c state/store.c crypto/ecdsa.c kernel/stage0.c proto/smp.c crypto/enc.c client/sly_client.c \
+PYTHON=${PYTHON:-python3}
+$PYTHON tests/gen_signed.py > tests/gen_signed.h
+KERNEL=$($PYTHON tools/mu/kbuild.py boot KERNEL_FULL --format make)
+$CC -std=c11 -O1 -g -Wall -Wextra -Werror -Wno-misleading-indentation -I. -Iinclude \
+    -DCONFIG_ECDSA=1 -DCONFIG_SMP=1 -DCONFIG_ENCRYPTED_IMAGES=1 -DCONFIG_BOOT_RECORD=1 -DCONFIG_LMS=1 \
+    $KERNEL client/sly_client.c client/sly_ctl.c \
     tests/sim_port.c tests/test_crypto.c tests/test_mimiboot.c -o "$OUT"
 "./$OUT"

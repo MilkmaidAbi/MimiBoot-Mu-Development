@@ -1,0 +1,4 @@
+# Cortex-M: vector table, reset, starting images, faults, the platforms
+boot-y   += platform.c
+stage0-y += platform.c
+client-y += platform.c

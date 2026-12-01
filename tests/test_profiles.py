@@ -6,7 +6,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from mu.sources import KERNEL  # noqa: E402
+from mu import kbuild  # noqa: E402
+KERNEL = kbuild.sources("boot", {"KERNEL_FULL"})     # the kernel alone, for the host
 OFF_ALL = dict(CONSOLE=0, SHELL=0, SHELL_DIAG=0, RECV=0, CFG_FILE=0, GRUB=0, CONTROL=0, SIGNATURES=0, ANTI_ROLLBACK=0,
                RAM_IMAGES=0, HANDOFF=0, OS_HOOKS=0, CRASH_GUARD=0, TRIAL_WATCHDOG=0)
 NO_TRIAL = dict(AB_TRIAL=0, TRIAL_WATCHDOG=0)

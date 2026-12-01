@@ -1,0 +1,2 @@
+# The boot menu and the command line
+boot-$(CONFIG_KERNEL_FULL) += console.c

@@ -1,0 +1,3 @@
+# nRF: clocks, UART(E), watchdog, RNG, flash protection
+boot-y   += periph.c
+stage0-y += periph.c

@@ -1,0 +1,2 @@
+# The micro kernel (KERNEL_MICRO): decide, check, start
+boot-y += micro.c

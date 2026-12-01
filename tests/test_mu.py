@@ -63,6 +63,38 @@ def tree_checks(db: Db):
         check(f"{f.parent.name}: Kconfig.board selects one known SoC", len(sel) == 1 and sel[0] in db.chip_sym, sel)
 
 
+# sources no Kbuild names yet, and why
+KBUILD_EXEMPT = {
+    "soc/raspberrypi/": "the Pico SDK targets in CMakeLists.txt add their platform files themselves",
+    "arch/riscv/": "boards/qemu/riscv-virt builds from its own Makefile for now",
+    "boards/qemu/riscv-virt/": "the same",
+    "drivers/flash/cfi-intel.c": "the same", "drivers/serial/ns16550.c": "the same",
+    "drivers/timer/riscv-clint.c": "the same",
+}
+
+
+def kbuild_checks():
+    from mu import kbuild
+    named = kbuild.every_file()
+    for f, where in named.items():
+        check(f"Kbuild names {f}, which exists", (ROOT / f).is_file(), where)
+    for d in ("arch", "kernel", "crypto", "state", "proto", "console", "client", "drivers", "soc", "boards"):
+        for p in sorted((ROOT / d).rglob("*")):
+            if p.suffix not in (".c", ".S"):
+                continue
+            rel = p.relative_to(ROOT).as_posix()
+            exempt = any(rel.startswith(k) for k in KBUILD_EXEMPT)
+            check(f"{rel} is in a Kbuild file", rel in named or exempt)
+    host = kbuild.sources("boot", {"KERNEL_FULL"})
+    check("the host kernel: no arch, driver or SoC code", host and not any(
+        f.startswith(("arch/", "drivers/", "soc/")) for f in host), host)
+    try:
+        kbuild.sources("nonsense", set())
+        check("an unknown image is refused", False)
+    except kbuild.KbuildError:
+        check("an unknown image is refused", True)
+
+
 def model_checks(db: Db):
     c = Config(db, "nucleo-g031k8")
     check("small chip: trims are defaults", not c.values["SIGNATURES"] and c.trimmed("SIGNATURES"))
@@ -194,6 +226,7 @@ def main():
     quick = "--quick" in sys.argv
     db = Db()
     tree_checks(db)
+    kbuild_checks()
     model_checks(db)
     with tempfile.TemporaryDirectory() as td:
         cli_checks(Path(td), build=not quick)

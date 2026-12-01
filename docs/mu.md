@@ -182,6 +182,12 @@ what is left. No slot, log or config ever touches it. Zephyr apps get it as
   code it switches, with a help text. It becomes `CONFIG_<NAME>` (0/1 for
   bools) in the generated header. If only MuConfigurator reads it (a path, a
   size for the layout), add it to `TOOL_ONLY` in `tools/mu/model.py`.
+* **A source file.** A line in its directory's `Kbuild`, under the symbol that
+  needs it: `boot-$(CONFIG_SOC_NRF) += nrf-nvmc.c` (`boot-` the bootloader,
+  `stage0-` a two-stage build's stage 0, `client-` the library apps link;
+  `subdir-$(CONFIG_X) += dir` descends). MuConfigurator, the Pico SDK build,
+  the client CMake file and the host tests all read the same lists;
+  `mu sources` prints what the current `.config` compiles.
 * **A board for a known chip.** A directory under `boards/<vendor>/`:
   `Kconfig.board` (title, `select SOC_x`), `board.toml`, `defconfig`.
 * **A chip in a known family.** A `[chip.x]` table in the family's `.toml`
