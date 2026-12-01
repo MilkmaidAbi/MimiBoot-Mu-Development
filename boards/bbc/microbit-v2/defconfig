@@ -1,0 +1,2 @@
+# BBC micro:bit v2 (nRF52833; console = interface chip VCOM, P0.06/P1.08; button A)
+CONFIG_BOARD_MICROBIT_V2=y

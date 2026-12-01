@@ -1,0 +1,2 @@
+# BBC micro:bit v1 / QEMU microbit (nRF51822; no VTOR: vector relay, apps keep RAM[0:8] free)
+CONFIG_BOARD_MICROBIT=y

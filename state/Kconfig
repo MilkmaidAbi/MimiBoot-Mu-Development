@@ -1,0 +1,28 @@
+# The boot config file on flash (state/config.c, state/grub.c).
+#
+# Part of the "Console, menu and upload" menu (Kconfig at the top of the tree).
+
+if KERNEL_FULL
+
+config CFG_FILE
+	bool "Boot config file in flash (entries, args, default, timeout)"
+	default n if BUILD_MCU
+	default y
+	help
+	  A small GRUB-ish text config kept in two flash sectors (atomic updates).
+	  Without it the built-in entries apply: os (A/B), recovery (golden), one
+	  per aux slot.
+
+	  Off by default on bare-metal MCUs: on STM32F2/F4/F7 it costs two extra
+	  erase sectors (64-128 KB each); elsewhere 8-16 KB.
+
+config GRUB
+	bool "GRUB-style menuentry syntax"
+	depends on CFG_FILE
+	default y
+	help
+	  The boot config file may also be written as GRUB menuentry blocks
+	  (state/grub.c turns them into the plain format). Off: the plain format
+	  only.
+
+endif # KERNEL_FULL

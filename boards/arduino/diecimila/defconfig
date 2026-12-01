@@ -1,0 +1,2 @@
+# Arduino Diecimila / Nano (ATmega168, 16 MHz)
+CONFIG_BOARD_DIECIMILA=y

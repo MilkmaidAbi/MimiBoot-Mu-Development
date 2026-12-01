@@ -1,0 +1,12 @@
+# Adafruit Feather M0 (Serial1 = SERCOM0 PA10/PA11: wire a USB-UART)
+# (the keys: boards/README.md)
+category = "SAM D21 (Cortex-M0+)"
+sercom = 0
+tx = "PA10"
+rx = "PA11"
+mux = "C"
+rxpo = 3
+txpo = 1
+led = "PA17"
+led_active_high = true
+status = "built"

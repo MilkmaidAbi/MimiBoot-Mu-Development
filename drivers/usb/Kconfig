@@ -1,0 +1,45 @@
+# USB CDC as the console (drivers/usb/samd-cdc.c).
+#
+# Part of the "Console, menu and upload" menu (Kconfig at the top of the tree).
+
+if KERNEL_FULL
+
+config CONSOLE_USB
+	bool "Console over native USB (CDC serial port) instead of the UART"
+	depends on BUILD_MCU
+	depends on SOC_SAMD
+	depends on CONSOLE
+	help
+	  The menu, command line, uploads and SMP over the chip's own USB port, as
+	  a serial port the host sees with no driver: for boards whose only
+	  connection is USB (Feather M0/M4, Trinket M0, XIAO). TinyUSB (MIT,
+	  vendored unmodified) does the USB; the 48 MHz it needs comes from the
+	  DFLL locked to the host (no crystal). USB comes up only when the console
+	  is wanted: the button, nothing bootable, or the app asking for the menu
+	  (there's no key-at-reset break-in over USB), and is taken down
+	  completely before an image starts. About 8 KB. Built only: not run on a
+	  board yet.
+
+config USB_VID
+	int "USB vendor ID (decimal; 4617 = 0x1209, pid.codes)"
+	depends on BUILD_MCU
+	depends on SOC_SAMD
+	depends on CONSOLE_USB
+	range 1 65535
+	default 4617
+	help
+	  With USB_PID the identity the host sees. The default 0x1209:0x0001 is
+	  pid.codes' test ID: fine on the bench, not for a product (pid.codes
+	  gives open-source projects their own PID for free).
+
+config USB_PID
+	int "USB product ID (decimal)"
+	depends on BUILD_MCU
+	depends on SOC_SAMD
+	depends on CONSOLE_USB
+	range 1 65535
+	default 1
+	help
+	  See USB_VID.
+
+endif # KERNEL_FULL

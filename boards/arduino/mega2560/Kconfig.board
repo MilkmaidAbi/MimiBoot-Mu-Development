@@ -1,0 +1,3 @@
+config BOARD_MEGA2560
+	bool "Arduino Mega 2560 (16 MHz; avrdude -c arduino, not the stk500v2 wiring bootloader)"
+	select SOC_ATMEGA2560

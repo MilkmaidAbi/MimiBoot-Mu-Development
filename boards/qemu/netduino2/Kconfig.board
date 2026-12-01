@@ -1,0 +1,3 @@
+config BOARD_NETDUINO2
+	bool "QEMU netduino2 (STM32F205RG)"
+	select SOC_STM32F205RG

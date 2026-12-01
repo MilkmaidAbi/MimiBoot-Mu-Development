@@ -1,0 +1,6 @@
+# SoCs. Each SoC directory describes its chips twice: Kconfig.soc says what
+# a chip is (architecture, kernel, family) for the options that depend on it,
+# and <family>.toml holds the hardware facts MuConfigurator generates code
+# from (flash sectors, RAM, registers, peripherals).
+
+orsource "*/*/Kconfig.soc"

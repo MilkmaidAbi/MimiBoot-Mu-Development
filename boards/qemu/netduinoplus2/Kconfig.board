@@ -1,0 +1,3 @@
+config BOARD_NETDUINOPLUS2
+	bool "QEMU netduinoplus2 (STM32F405RG) - emulator test board"
+	select SOC_STM32F405RG

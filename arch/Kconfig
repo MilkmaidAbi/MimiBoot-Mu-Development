@@ -1,0 +1,46 @@
+# What the board's SoC selects: the architecture, which kernel, how it is built.
+# None of these has a prompt: pick a board and they follow.
+
+config ARCH_ARM
+	bool
+	help
+	  Arm: Cortex-M (arch/arm/cortex-m/), and the RP2040/RP2350 Arm cores.
+
+config ARCH_AVR
+	bool
+	help
+	  8-bit AVR (arch/avr/): the micro kernel.
+
+config ARCH_RISCV
+	bool
+	help
+	  RISC-V (arch/riscv/).
+
+config KERNEL_FULL
+	bool
+	help
+	  The full kernel: kernel/, state/, console/, proto/, crypto/. Slots,
+	  checks, the console and the OS hooks (MimiBoot-Mu's "Komorebi" core).
+
+config KERNEL_MICRO
+	bool
+	help
+	  The micro kernel, kernel/micro/: for boot sections of a few KB
+	  (MimiBoot-Mu's "Lite" core).
+
+config BUILD_MCU
+	bool
+	help
+	  Built by MuConfigurator with arm-none-eabi-gcc and no SDK: a generated
+	  header, layout and linker script.
+
+config BUILD_PICO
+	bool
+	help
+	  Built with the Raspberry Pi Pico SDK (CMakeLists.txt).
+
+config BUILD_AVR
+	bool
+	help
+	  Built by MuConfigurator with avr-gcc, in the smallest boot section that
+	  fits.

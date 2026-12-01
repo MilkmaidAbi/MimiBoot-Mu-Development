@@ -1,0 +1,3 @@
+config BOARD_MICROBIT_V2
+	bool "BBC micro:bit v2 (nRF52833; console = interface chip VCOM, P0.06/P1.08; button A)"
+	select SOC_NRF52833

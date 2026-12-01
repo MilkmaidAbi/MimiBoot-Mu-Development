@@ -1,0 +1,3 @@
+config BOARD_MKRZERO
+	bool "Arduino MKR Zero / MKR boards (Serial1 = SERCOM5 PB22/PB23: wire a USB-UART)"
+	select SOC_SAMD21G18A

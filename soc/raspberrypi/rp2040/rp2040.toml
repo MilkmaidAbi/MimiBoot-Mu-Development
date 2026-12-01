@@ -1,0 +1,11 @@
+# RP2040 (rp2040): built with the Pico SDK.
+# Chips: each a [chip.<name>] table.
+# The keys are described in soc/README.md.
+
+[chip.rp2040]
+maker = "rpi"
+core = "komorebi"
+build = "pico"
+platform = "rp2040"
+flash = "2M"
+ram = "264K"

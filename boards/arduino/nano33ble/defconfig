@@ -1,0 +1,2 @@
+# Arduino Nano 33 BLE (native USB only: USB-UART on TX P1.03 / RX P1.10)
+CONFIG_BOARD_NANO33BLE=y

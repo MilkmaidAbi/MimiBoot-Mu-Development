@@ -1,0 +1,9 @@
+# Adafruit Feather nRF52840 (native USB only: USB-UART on TX P0.25 / RX P0.24)
+# (the keys: boards/README.md)
+category = "Maker boards (Adafruit, Seeed, Arduino)"
+tx = "P0.25"
+rx = "P0.24"
+led = "P1.15"
+led_active_high = true
+button = "P1.02"
+status = "built"

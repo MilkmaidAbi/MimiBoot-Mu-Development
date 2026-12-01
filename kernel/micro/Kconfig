@@ -1,0 +1,164 @@
+# The micro kernel (megaAVR boot sections of a few KB): kernel/micro/, proto/stk500.c.
+#
+# Part of the "AVR bootloader (Lite core)" menu (Kconfig at the top of the tree).
+
+if KERNEL_MICRO
+
+config STK500
+	bool "Serial upload (STK500v1: avrdude -c arduino, Arduino IDE)"
+	default y
+	help
+	  Speaks the protocol of Arduino's own bootloader, so the IDE / avrdude
+	  upload unchanged.
+
+config EEPROM_RW
+	bool "EEPROM read/write over STK500 (avrdude -U eeprom:...)"
+	depends on STK500
+	default y
+	help
+	  Serve avrdude's EEPROM reads and writes (-U eeprom:w:file.hex). Off
+	  saves a few bytes: EEPROM writes are ignored, and EEPROM reads return
+	  flash.
+
+choice ENTRY
+	prompt "When to listen for an upload"
+	depends on STK500
+	default ENTRY_RESET_PIN
+	help
+	  reset-pin: only after an external reset (reset button, or the IDE
+	  pulsing DTR). Power-on and watchdog resets start the app at once.
+
+	  every-reset: every reset waits the timeout first.
+
+config ENTRY_RESET_PIN
+	bool "reset-pin"
+
+config ENTRY_EVERY_RESET
+	bool "every-reset"
+
+endchoice
+
+choice TIMEOUT_MS
+	prompt "Upload wait (ms, a watchdog period)"
+	depends on STK500
+	default TIMEOUT_MS_1000
+	help
+	  How long the bootloader listens with nothing arriving on the UART
+	  before it starts the app (when there is a good one). Shorter starts the
+	  app sooner after a reset; longer leaves more time to start an upload
+	  by hand.
+
+config TIMEOUT_MS_250
+	bool "250"
+
+config TIMEOUT_MS_500
+	bool "500"
+
+config TIMEOUT_MS_1000
+	bool "1000"
+
+config TIMEOUT_MS_2000
+	bool "2000"
+
+config TIMEOUT_MS_4000
+	bool "4000"
+
+config TIMEOUT_MS_8000
+	bool "8000"
+
+endchoice
+
+choice VERIFY
+	prompt "Check the app before starting it"
+	default VERIFY_CRC32
+	help
+	  crc32: at the end of every upload the bootloader records the app's
+	  length and CRC-32 (top of EEPROM) and checks them on every boot; a
+	  damaged app is not started (the loader waits for an upload instead).
+
+	  Apps flashed some other way (ISP) have no record and start as before.
+
+	  none: no check, smallest build.
+
+config VERIFY_NONE
+	bool "none"
+
+config VERIFY_CRC32
+	bool "crc32"
+
+endchoice
+
+config NOAPP_STAY
+	bool "No (valid) app: stay in the bootloader"
+	depends on STK500
+	default y
+	help
+	  With no good app (nothing uploaded yet, or its check failed), listen
+	  for an upload whatever caused the reset, and keep listening when the
+	  wait runs out. Off: listen only as ENTRY says, and reset when the wait
+	  runs out.
+
+config APP_REQUEST
+	bool "Apps can reboot into the bootloader (sly_micro_enter_bootloader())"
+	depends on STK500
+	default y
+	help
+	  An app can ask for the bootloader on its next reset with
+	  sly_micro_enter_bootloader() (client/sly_micro_avr.h): an "update"
+	  command in the app's own protocol, with no reset line needed.
+
+config LITE_HANDOFF
+	bool "Boot handoff (reset cause in r2 + GPIOR0-2)"
+	default y
+	help
+	  MCUSR in r2 (Optiboot convention) and MimiBoot flags in GPIOR0..2; read
+	  with sly_micro_handoff().
+
+config LITE_TRIAL
+	bool "Trial boots: a new upload must call sly_micro_confirm()"
+	depends on VERIFY_CRC32
+	help
+	  After an upload the app runs under the watchdog; if it resets
+	  CONFIG_LITE_TRIES times without calling sly_micro_confirm(), the
+	  bootloader stops starting it and waits for a new upload.
+
+	  Off by default: ordinary sketches never confirm.
+
+config LITE_TRIES
+	int "Trial boots before giving up"
+	depends on LITE_TRIAL
+	range 1 15
+	default 3
+	help
+	  How many times a new upload is started without calling
+	  sly_micro_confirm() (client/sly_micro_avr.h) before the bootloader
+	  gives up on it.
+
+config SPM_API
+	bool "Flash-write service for apps (sly_micro_spm(): OTA, data in flash)"
+	help
+	  A fixed jump table at the end of flash: apps call the bootloader's SPM
+	  routine to erase/write their own flash pages (AVR only allows SPM from
+	  the boot section).
+
+config STAGED_UPDATE
+	bool "Staged updates (app writes a new image to upper flash, bootloader installs it)"
+	depends on SPM_API
+	depends on VERIFY_CRC32
+	help
+	  The running app stores a new image in the top half of the app area
+	  (sly_micro_spm), then calls sly_micro_stage_commit(len, crc32) and
+	  reboots.
+
+	  The bootloader checks the CRC, copies it over the app (resumes after a
+	  power cut) and records it.
+
+config LED
+	bool "Blink the board LED while the bootloader listens"
+	default y
+	help
+	  Toggle the board's LED (board.toml `led`) while the bootloader waits
+	  for an upload. Off, or on a board with no LED pin, the pin is never
+	  touched.
+
+endif # KERNEL_MICRO

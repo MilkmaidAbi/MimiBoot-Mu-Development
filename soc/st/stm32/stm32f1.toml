@@ -1,0 +1,53 @@
+# STM32F1 (cortex-m3): what the whole family shares, then each chip.
+# Chips: stm32f100rb, stm32f103c8, stm32f103cb, stm32f103rb, stm32f103rc, stm32f103re.
+# The keys are described in soc/README.md.
+
+[family]
+maker = "st"
+core = "komorebi"
+build = "mcu"
+vendor = "stm32"
+cpu = "cortex-m3"
+flash_driver = "F0F1"
+flash_regs = 0x40022000
+sysmem = 0x1FFFF000
+rcc = 0x40021000
+rcc_csr = 0x24
+rmvf_bit = 24
+clock_hz = 8000000
+lsi_hz = 40000
+gpio = { base = 0x40010800, stride = 0x400, kind = "f1", rcc_off = 0x18, rcc_bit0 = 2 }
+uarts.usart1 = { base = 0x40013800, kind = "legacy", rcc_off = 0x18, rcc_bit = 14 }
+uarts.usart2 = { base = 0x40004400, kind = "legacy", rcc_off = 0x1C, rcc_bit = 17 }
+uarts.usart3 = { base = 0x40004800, kind = "legacy", rcc_off = 0x1C, rcc_bit = 18 }
+nvic_words = 8
+[chip.stm32f100rb]
+flash = "128K"
+ram = "8K"
+sectors = "128x1K"
+boot = "32K"
+[chip.stm32f103c8]
+flash = "64K"
+ram = "20K"
+sectors = "64x1K"
+boot = "24K"
+[chip.stm32f103cb]
+flash = "128K"
+ram = "20K"
+sectors = "128x1K"
+boot = "32K"
+[chip.stm32f103rb]
+flash = "128K"
+ram = "20K"
+sectors = "128x1K"
+boot = "32K"
+[chip.stm32f103rc]
+flash = "256K"
+ram = "48K"
+sectors = "128x2K"
+boot = "48K"
+[chip.stm32f103re]
+flash = "512K"
+ram = "64K"
+sectors = "256x2K"
+boot = "64K"

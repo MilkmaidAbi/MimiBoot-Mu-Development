@@ -1,0 +1,2 @@
+# Arduino Zero (console = EDBG virtual COM, SERCOM5 PB22/PB23)
+CONFIG_BOARD_ARDUINO_ZERO=y

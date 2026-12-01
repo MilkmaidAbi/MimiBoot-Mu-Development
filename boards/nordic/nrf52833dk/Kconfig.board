@@ -1,0 +1,3 @@
+config BOARD_NRF52833DK
+	bool "Nordic nRF52833 DK (console = J-Link VCOM, P0.06/P0.08)"
+	select SOC_NRF52833

@@ -67,7 +67,7 @@ def main():
     text = cfg.dump()
     back = Config.parse(db, text)
     check(back.values == cfg.values and back.board == cfg.board, ".config round trip")
-    check("# MU_CONSOLE is not set" in text, "kernel-style 'is not set' lines")
+    check("# CONFIG_CONSOLE is not set" in text, "kernel-style 'is not set' lines")
 
     # the generated header names every Komorebi switch explicitly
     hdr = "\n".join(gen.feature_macros(Config(db, "netduinoplus2")))
@@ -161,7 +161,7 @@ def main():
         p = Path(td) / ".config"
         st = TuiState(db, p)
         check(st.view.kind == "makers", "no .config: start with the maker list")
-        check([i.key for i in st.items()][:4] == ["st", "nordic", "microchip", "rpi"], "makers in targets.toml order")
+        check([i.key for i in st.items()][:4] == ["st", "nordic", "microchip", "rpi"], "makers in soc/makers.toml order")
         check("STM32" in st.help_text(), "maker details describe the family")
         st.select("st")
         st.enter()
@@ -299,7 +299,7 @@ def main():
         check(any("1604 / 2048" in line for line in rep), "build report with a size bar")
         check(any("slot" in line or "a " in line for line in layout_lines(Config(db, "nucleo-f411re"))), "layout view")
 
-    # docs/OPTIONS.md is generated: it must match features.toml + feature-sizes.json
+    # docs/OPTIONS.md is generated: it must match the Kconfig tree + feature-sizes.json
     from mu import docs
     check(docs.OUT.read_text(encoding="utf-8") == docs.render(db), "docs/OPTIONS.md is stale: python muconfigurator.py docs")
 

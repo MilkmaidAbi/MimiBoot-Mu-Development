@@ -2,8 +2,8 @@
  * MimiBoot-Mu - STM32 vendor part of the Cortex-M port: shared definitions
  *
  * No vendor headers and no HAL. Every address, bit position, pin and size
- * comes from the generated config header (muconfigurator.py renders it from
- * config/targets.toml), so adding a chip is data, not code:
+ * comes from the generated config header (MuConfigurator renders it from
+ * soc/st/stm32/<family>.toml), so adding a chip is data, not code:
  *
  *   SLY_STM32_FLASH_{F0F1,F2F4,L4G0G4}, SLY_STM32_FLASH_REGS, SLY_STM32_BKER_BIT, SLY_STM32_BANK_PAGES
  *   SLY_RCC_BASE, SLY_RCC_CSR_OFF, SLY_RCC_RMVF_BIT, SLY_CLOCK_HZ, SLY_CLOCK_L4_HSI16, SLY_LSI_HZ

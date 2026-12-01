@@ -1,0 +1,8 @@
+# Blue Pill with 128 KB (STM32F103CB)
+# (the keys: boards/README.md)
+category = "Blue Pill / Black Pill"
+uart = "usart1"
+tx = "A9"
+rx = "A10"
+led = "C13"
+status = "built"

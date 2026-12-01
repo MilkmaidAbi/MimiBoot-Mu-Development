@@ -409,7 +409,7 @@ class TuiState:
     def _option_details(self, oid: str) -> list[tuple[str, str]]:
         o = self.db.options[oid]
         cfg = self.cfg
-        out = [("title", o.title), ("dim", f"MU_{o.id}" + (f"  ->  {o.macro}" if o.macro else ""))]
+        out = [("title", o.title), ("dim", f"CONFIG_{o.id}" + (f"  ->  {o.macro}" if o.macro else ""))]
 
         def show(x):
             return ("on" if x else "off") if o.kind == "bool" else (str(x) if x != "" else "(none)")

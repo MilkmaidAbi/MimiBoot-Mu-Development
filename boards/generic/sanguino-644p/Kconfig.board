@@ -1,0 +1,3 @@
+config BOARD_SANGUINO_644P
+	bool "Sanguino / ATmega644P (16 MHz)"
+	select SOC_ATMEGA644P

@@ -1,0 +1,2 @@
+# Arduino MKR Zero / MKR boards (Serial1 = SERCOM5 PB22/PB23: wire a USB-UART)
+CONFIG_BOARD_MKRZERO=y

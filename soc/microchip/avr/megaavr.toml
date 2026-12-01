@@ -1,0 +1,53 @@
+# megaAVR (AVR): what the whole family shares, then each chip.
+# Chips: atmega328p, atmega168, atmega644p, atmega1284p, atmega2560.
+# The keys are described in soc/README.md.
+
+[family]
+maker = "microchip"
+core = "lite"
+build = "avr"
+[chip.atmega328p]
+mcu = "atmega328p"
+flash = "32K"
+ram = "2K"
+eeprom = 1024
+page = 128
+signature = [0x1E, 0x95, 0x0F]
+boot_sizes = [512, 1024, 2048, 4096]
+uart = 0
+[chip.atmega168]
+mcu = "atmega168"
+flash = "16K"
+ram = "1K"
+eeprom = 512
+page = 128
+signature = [0x1E, 0x94, 0x06]
+boot_sizes = [256, 512, 1024, 2048]
+uart = 0
+[chip.atmega644p]
+mcu = "atmega644p"
+flash = "64K"
+ram = "4K"
+eeprom = 2048
+page = 256
+signature = [0x1E, 0x96, 0x0A]
+boot_sizes = [1024, 2048, 4096, 8192]
+uart = 0
+[chip.atmega1284p]
+mcu = "atmega1284p"
+flash = "128K"
+ram = "16K"
+eeprom = 4096
+page = 256
+signature = [0x1E, 0x97, 0x05]
+boot_sizes = [1024, 2048, 4096, 8192]
+uart = 0
+[chip.atmega2560]
+mcu = "atmega2560"
+flash = "256K"
+ram = "8K"
+eeprom = 4096
+page = 256
+signature = [0x1E, 0x98, 0x01]
+boot_sizes = [1024, 2048, 4096, 8192]
+uart = 0

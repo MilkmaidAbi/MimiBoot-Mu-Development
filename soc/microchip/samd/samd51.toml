@@ -1,0 +1,43 @@
+# SAM D51 (cortex-m4): what the whole family shares, then each chip.
+# Chips: samd51j19a, samd51j20a, samd51p19a.
+# The keys are described in soc/README.md.
+
+[family]
+maker = "microchip"
+core = "komorebi"
+build = "mcu"
+vendor = "samd"
+cpu = "cortex-m4"
+series = 51
+flash_base = 0x00000000
+clock_hz = 48000000
+erase_unit = 8192
+nvic_words = 5
+vtor_align = 1024
+mcuboot_hdr = 0x400
+usb_irqs = [80, 83]              # USB_0..USB_3 (CONSOLE_USB)
+sercoms = [
+  { base = 0x40003000, gclk = 7, apb_off = 0x14, apb_bit = 12 },
+  { base = 0x40003400, gclk = 8, apb_off = 0x14, apb_bit = 13 },
+  { base = 0x41012000, gclk = 23, apb_off = 0x18, apb_bit = 9 },
+  { base = 0x41014000, gclk = 24, apb_off = 0x18, apb_bit = 10 },
+  { base = 0x43000000, gclk = 34, apb_off = 0x20, apb_bit = 0 },
+  { base = 0x43000400, gclk = 35, apb_off = 0x20, apb_bit = 1 },
+  { base = 0x43000800, gclk = 36, apb_off = 0x20, apb_bit = 2 },
+  { base = 0x43000C00, gclk = 37, apb_off = 0x20, apb_bit = 3 },
+]
+[chip.samd51j19a]
+flash = "512K"
+ram = "192K"
+sectors = "64x8K"
+boot = "48K"
+[chip.samd51j20a]
+flash = "1M"
+ram = "256K"
+sectors = "128x8K"
+boot = "48K"
+[chip.samd51p19a]
+flash = "512K"
+ram = "192K"
+sectors = "64x8K"
+boot = "48K"

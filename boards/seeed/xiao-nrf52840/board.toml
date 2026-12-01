@@ -1,0 +1,7 @@
+# Seeed XIAO nRF52840 (native USB only: USB-UART on TX P1.11 / RX P1.12)
+# (the keys: boards/README.md)
+category = "Maker boards (Adafruit, Seeed, Arduino)"
+tx = "P1.11"
+rx = "P1.12"
+led = "P0.26"
+status = "built"

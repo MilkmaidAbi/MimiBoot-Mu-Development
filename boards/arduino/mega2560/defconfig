@@ -1,0 +1,2 @@
+# Arduino Mega 2560 (16 MHz; avrdude -c arduino, not the stk500v2 wiring bootloader)
+CONFIG_BOARD_MEGA2560=y

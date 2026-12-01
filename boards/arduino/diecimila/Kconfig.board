@@ -1,0 +1,3 @@
+config BOARD_DIECIMILA
+	bool "Arduino Diecimila / Nano (ATmega168, 16 MHz)"
+	select SOC_ATMEGA168

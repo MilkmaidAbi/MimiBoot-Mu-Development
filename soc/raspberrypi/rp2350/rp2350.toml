@@ -1,0 +1,18 @@
+# RP2350 (rp2350-arm, rp2350-riscv): built with the Pico SDK.
+# Chips: each a [chip.<name>] table.
+# The keys are described in soc/README.md.
+
+[chip.rp2350-arm]
+maker = "rpi"
+core = "komorebi"
+build = "pico"
+platform = "rp2350-arm-s"
+flash = "4M"
+ram = "520K"
+[chip.rp2350-riscv]
+maker = "rpi"
+core = "komorebi"
+build = "pico"
+platform = "rp2350-riscv"
+flash = "4M"
+ram = "520K"

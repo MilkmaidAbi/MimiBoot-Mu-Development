@@ -1,0 +1,39 @@
+# Upload protocols over the console (proto/recv.c, proto/smp.c).
+#
+# Part of the "Console, menu and upload" menu (Kconfig at the top of the tree).
+
+if KERNEL_FULL
+
+config RECV
+	bool "Image upload over the console (mbtool install / ota / ramboot)"
+	depends on SHELL
+	default y
+	help
+	  Receive images in CRC-checked frames and write them to a slot.
+
+config SMP
+	bool "mcumgr / SMP on the console (Zephyr's update tools)"
+	depends on RECV
+	help
+	  Speak the Simple Management Protocol on the console's UART, the subset
+	  MCUboot's serial recovery offers: image list, upload, test/confirm,
+	  erase, reset, echo, MCUmgr parameters. mcumgr, smpmgr, AuTerm and
+	  smpclient can then update the board: MimiBoot images and imgtool-signed
+	  Zephyr images alike. Open the console first (button, a key right after
+	  reset, or the app's request); SMP lines and the menu share the UART.
+
+	  "image" 0 means the A/B slot an update goes to, "image" N the Nth slot
+	  (as in MCUboot's direct upload). Golden is never written over SMP. With
+	  CONSOLE_AUTH, writes need the console unlocked. About 4 KB of code and
+	  SMP_BUF + 1.5 KB of RAM.
+
+config SMP_BUF
+	int "SMP packet buffer (bytes)"
+	depends on SMP
+	range 256 4096
+	default 1024
+	help
+	  The largest SMP message the board takes (told to clients as buf_size).
+	  Bigger uploads faster, costs RAM.
+
+endif # KERNEL_FULL

@@ -1,0 +1,3 @@
+config BOARD_BLUEPILL_128K
+	bool "Blue Pill with 128 KB (STM32F103CB)"
+	select SOC_STM32F103CB

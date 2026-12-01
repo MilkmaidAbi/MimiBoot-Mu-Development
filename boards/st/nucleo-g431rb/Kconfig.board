@@ -1,0 +1,3 @@
+config BOARD_NUCLEO_G431RB
+	bool "Nucleo-G431RB (VCP = LPUART1 PA2/PA3)"
+	select SOC_STM32G431RB

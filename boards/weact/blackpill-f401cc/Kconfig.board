@@ -1,0 +1,3 @@
+config BOARD_BLACKPILL_F401CC
+	bool "WeAct Black Pill F401CC (USART1 on PA9/PA10)"
+	select SOC_STM32F401CC

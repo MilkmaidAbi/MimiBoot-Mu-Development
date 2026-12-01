@@ -1,0 +1,2 @@
+# Nordic nRF52840 DK (console = J-Link VCOM, P0.06/P0.08)
+CONFIG_BOARD_NRF52840DK=y

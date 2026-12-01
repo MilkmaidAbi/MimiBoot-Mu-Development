@@ -1,0 +1,2 @@
+# Adafruit Feather M0 (Serial1 = SERCOM0 PA10/PA11: wire a USB-UART)
+CONFIG_BOARD_FEATHER_M0=y

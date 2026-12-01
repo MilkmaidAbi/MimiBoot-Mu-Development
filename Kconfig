@@ -1,0 +1,56 @@
+# Slyvixen: the root of the configuration tree.
+#
+# Options live in Kconfig files next to the code they switch; this file only
+# arranges them into menus. A board is a directory under boards/, its SoC is
+# described under soc/. Edit a .config with `mu menuconfig` (or `make
+# menuconfig`); `mu build` builds from it.
+
+mainmenu "Slyvixen configuration"
+
+# Board and SoC suggestions first: for a symbol defined in several places,
+# Kconfig takes the first default whose condition holds.
+orsource "boards/*/*/Kconfig.defconfig"
+orsource "soc/*/*/Kconfig.defconfig"
+
+source "arch/Kconfig"
+source "soc/Kconfig"
+source "boards/Kconfig"
+
+menu "Slots and updates"
+source "kernel/Kconfig.slots"
+endmenu
+
+menu "Image formats"
+source "kernel/Kconfig.formats"
+endmenu
+
+menu "Checks and security"
+source "crypto/Kconfig"
+endmenu
+
+menu "Console, menu and upload"
+source "console/Kconfig"
+source "proto/Kconfig"
+source "drivers/usb/Kconfig"
+source "state/Kconfig"
+endmenu
+
+menu "Handoff and OS hooks"
+source "kernel/Kconfig.handoff"
+endmenu
+
+menu "Board hardware"
+source "boards/Kconfig.hw"
+endmenu
+
+menu "Bootloader region"
+source "kernel/Kconfig.region"
+endmenu
+
+menu "AVR bootloader (Lite core)"
+source "kernel/micro/Kconfig"
+endmenu
+
+menu "Build output"
+source "tools/mu/Kconfig"
+endmenu

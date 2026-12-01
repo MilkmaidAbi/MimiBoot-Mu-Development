@@ -1,0 +1,2 @@
+# MightyCore ATmega1284P (16 MHz)
+CONFIG_BOARD_MIGHTY_1284P=y

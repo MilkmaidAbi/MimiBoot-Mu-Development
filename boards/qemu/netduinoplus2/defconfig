@@ -1,0 +1,2 @@
+# QEMU netduinoplus2 (STM32F405RG) - emulator test board
+CONFIG_BOARD_NETDUINOPLUS2=y

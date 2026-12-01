@@ -1,0 +1,3 @@
+config BOARD_SAMD51J20A
+	bool "SAM D51J20A board with the Feather M4 console pins (SERCOM5 PB16/PB17)"
+	select SOC_SAMD51J20A

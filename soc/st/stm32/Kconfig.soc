@@ -1,0 +1,143 @@
+# SoCs in soc/st/stm32/: a board selects one; each selects what it is.
+
+config SOC_STM32
+	bool
+	select ARCH_ARM
+	select KERNEL_FULL
+	select BUILD_MCU
+
+config SOC_SERIES_STM32F0
+	bool
+	select SOC_STM32
+
+config SOC_SERIES_STM32F1
+	bool
+	select SOC_STM32
+
+config SOC_SERIES_STM32F3
+	bool
+	select SOC_STM32
+
+config SOC_SERIES_STM32F2
+	bool
+	select SOC_STM32
+
+config SOC_SERIES_STM32F4
+	bool
+	select SOC_STM32
+
+config SOC_SERIES_STM32F7
+	bool
+	select SOC_STM32
+
+config SOC_SERIES_STM32L4
+	bool
+	select SOC_STM32
+
+config SOC_SERIES_STM32G0
+	bool
+	select SOC_STM32
+
+config SOC_SERIES_STM32G4
+	bool
+	select SOC_STM32
+
+config SOC_STM32F030R8
+	bool
+	select SOC_SERIES_STM32F0
+
+config SOC_STM32F072RB
+	bool
+	select SOC_SERIES_STM32F0
+
+config SOC_STM32F100RB
+	bool
+	select SOC_SERIES_STM32F1
+
+config SOC_STM32F103C8
+	bool
+	select SOC_SERIES_STM32F1
+
+config SOC_STM32F103CB
+	bool
+	select SOC_SERIES_STM32F1
+
+config SOC_STM32F103RB
+	bool
+	select SOC_SERIES_STM32F1
+
+config SOC_STM32F103RC
+	bool
+	select SOC_SERIES_STM32F1
+
+config SOC_STM32F103RE
+	bool
+	select SOC_SERIES_STM32F1
+
+config SOC_STM32F303RE
+	bool
+	select SOC_SERIES_STM32F3
+
+config SOC_STM32F205RG
+	bool
+	select SOC_SERIES_STM32F2
+
+config SOC_STM32F401CC
+	bool
+	select SOC_SERIES_STM32F4
+
+config SOC_STM32F401RE
+	bool
+	select SOC_SERIES_STM32F4
+
+config SOC_STM32F405RG
+	bool
+	select SOC_SERIES_STM32F4
+
+config SOC_STM32F407VG
+	bool
+	select SOC_SERIES_STM32F4
+
+config SOC_STM32F411CE
+	bool
+	select SOC_SERIES_STM32F4
+
+config SOC_STM32F411RE
+	bool
+	select SOC_SERIES_STM32F4
+
+config SOC_STM32F446RE
+	bool
+	select SOC_SERIES_STM32F4
+
+config SOC_STM32F746ZG
+	bool
+	select SOC_SERIES_STM32F7
+
+config SOC_STM32L432KC
+	bool
+	select SOC_SERIES_STM32L4
+
+config SOC_STM32L476RG
+	bool
+	select SOC_SERIES_STM32L4
+
+config SOC_STM32G031K8
+	bool
+	select SOC_SERIES_STM32G0
+
+config SOC_STM32G071RB
+	bool
+	select SOC_SERIES_STM32G0
+
+config SOC_STM32G0B1RE
+	bool
+	select SOC_SERIES_STM32G0
+
+config SOC_STM32G431RB
+	bool
+	select SOC_SERIES_STM32G4
+
+config SOC_STM32G474RE
+	bool
+	select SOC_SERIES_STM32G4

@@ -1,0 +1,8 @@
+# SoCs in soc/raspberrypi/rp2040/: a board selects one; each selects what it is.
+
+config SOC_RP2040
+	bool
+	select ARCH_ARM
+	select KERNEL_FULL
+	select BUILD_PICO
+	select RAM_IMAGES        # the RP2040 port can only start RAM images

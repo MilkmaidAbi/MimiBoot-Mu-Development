@@ -1,0 +1,12 @@
+# Arduino MKR Zero / MKR boards (Serial1 = SERCOM5 PB22/PB23: wire a USB-UART)
+# (the keys: boards/README.md)
+category = "SAM D21 (Cortex-M0+)"
+sercom = 5
+tx = "PB22"
+rx = "PB23"
+mux = "D"
+rxpo = 3
+txpo = 1
+led = "PB08"
+led_active_high = true
+status = "built"

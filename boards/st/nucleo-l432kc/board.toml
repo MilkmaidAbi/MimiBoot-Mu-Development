@@ -1,0 +1,11 @@
+# Nucleo-L432KC (VCP = USART2 PA2/PA15)
+# (the keys: boards/README.md)
+category = "Nucleo boards"
+uart = "usart2"
+tx = "A2"
+rx = "A15"
+af = 7
+rx_af = 3
+led = "B3"
+led_active_high = true
+status = "built"

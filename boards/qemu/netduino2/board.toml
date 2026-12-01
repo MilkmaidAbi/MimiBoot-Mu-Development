@@ -1,0 +1,8 @@
+# QEMU netduino2 (STM32F205RG)
+# (the keys: boards/README.md)
+category = "QEMU test boards"
+uart = "usart1"
+tx = "A9"
+rx = "A10"
+af = 7
+status = "built"

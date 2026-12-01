@@ -1,0 +1,11 @@
+# Seeed XIAO SAMD21 (UART = SERCOM4 PB08/PB09: wire a USB-UART)
+# (the keys: boards/README.md)
+category = "SAM D21 (Cortex-M0+)"
+sercom = 4
+tx = "PB08"
+rx = "PB09"
+mux = "D"
+rxpo = 1
+txpo = 0
+led = "PA17"
+status = "built"

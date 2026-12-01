@@ -1,0 +1,5 @@
+# Raspberry Pi Pico 2 (RP2350, Arm)
+# (the keys: boards/README.md)
+category = "Pico boards"
+pico_board = "pico2"
+status = "built"

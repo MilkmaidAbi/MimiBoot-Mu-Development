@@ -21,7 +21,7 @@
 #error "F_CPU (from the board) is required"
 #endif
 #if SLY_MICRO_PAGE_SIZE != SPM_PAGESIZE
-#error "page size in targets.toml doesn't match the chip"
+#error "the page size in soc/microchip/avr/megaavr.toml doesn't match the chip"
 #endif
 
 /* ---- CRC-32 (IEEE, as zlib), a nibble at a time ---------------------------------- */

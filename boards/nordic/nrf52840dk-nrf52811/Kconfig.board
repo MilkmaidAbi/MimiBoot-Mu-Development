@@ -1,0 +1,3 @@
+config BOARD_NRF52840DK_NRF52811
+	bool "nRF52840 DK built for nRF52811 (Zephyr's nrf52840dk/nrf52811; UARTE console P0.06/P0.08)"
+	select SOC_NRF52811

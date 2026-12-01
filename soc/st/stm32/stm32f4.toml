@@ -1,0 +1,60 @@
+# STM32F4 (cortex-m4): what the whole family shares, then each chip.
+# Chips: stm32f401cc, stm32f401re, stm32f405rg, stm32f407vg, stm32f411ce, stm32f411re, stm32f446re.
+# The keys are described in soc/README.md.
+
+[family]
+maker = "st"
+core = "komorebi"
+build = "mcu"
+vendor = "stm32"
+cpu = "cortex-m4"
+flash_driver = "F2F4"
+flash_regs = 0x40023C00
+sysmem = 0x1FFF0000
+rcc = 0x40023800
+rcc_csr = 0x74
+rmvf_bit = 24
+clock_hz = 16000000
+lsi_hz = 32000
+gpio = { base = 0x40020000, stride = 0x400, kind = "moder", rcc_off = 0x30, rcc_bit0 = 0 }
+uarts.usart1 = { base = 0x40011000, kind = "legacy", rcc_off = 0x44, rcc_bit = 4 }
+uarts.usart2 = { base = 0x40004400, kind = "legacy", rcc_off = 0x40, rcc_bit = 17 }
+uarts.usart6 = { base = 0x40011400, kind = "legacy", rcc_off = 0x44, rcc_bit = 5 }
+nvic_words = 8
+[chip.stm32f401cc]
+flash = "256K"
+ram = "64K"
+sectors = "4x16K,1x64K,1x128K"
+boot = "32K"
+[chip.stm32f401re]
+flash = "512K"
+ram = "96K"
+sectors = "4x16K,1x64K,3x128K"
+boot = "48K"
+[chip.stm32f405rg]
+flash = "1M"
+ram = "128K"
+ram2 = "0x10000000:64K"
+sectors = "4x16K,1x64K,7x128K"
+boot = "48K"
+[chip.stm32f407vg]
+flash = "1M"
+ram = "128K"
+ram2 = "0x10000000:64K"
+sectors = "4x16K,1x64K,7x128K"
+boot = "48K"
+[chip.stm32f411ce]
+flash = "512K"
+ram = "128K"
+sectors = "4x16K,1x64K,3x128K"
+boot = "48K"
+[chip.stm32f411re]
+flash = "512K"
+ram = "128K"
+sectors = "4x16K,1x64K,3x128K"
+boot = "48K"
+[chip.stm32f446re]
+flash = "512K"
+ram = "128K"
+sectors = "4x16K,1x64K,3x128K"
+boot = "48K"

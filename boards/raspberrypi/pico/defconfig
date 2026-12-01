@@ -1,0 +1,2 @@
+# Raspberry Pi Pico (RP2040; RAM-loaded images only)
+CONFIG_BOARD_PICO=y

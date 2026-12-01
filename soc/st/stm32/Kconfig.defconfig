@@ -1,0 +1,133 @@
+# Defaults for small parts in soc/st/stm32/: features switched off so the bootloader
+# fits the chip's boot region. Suggestions only: any of them can be turned
+# back on (a build then says if it doesn't fit). Sourced before the options
+# themselves, so these defaults win.
+
+if SOC_STM32F030R8
+
+config CONSOLE
+	default n
+
+config RECV
+	default n
+
+config CONTROL
+	default n
+
+config SIGNATURES
+	default n
+
+config OS_HOOKS
+	default n
+
+endif # SOC_STM32F030R8
+
+# 32 KB of boot region and two 48 KB slots: the diagnostics don't fit beside the rest
+if SOC_STM32F072RB
+
+config SIGNATURES
+	default n
+
+config SHELL_DIAG
+	default n
+
+endif # SOC_STM32F072RB
+
+if SOC_STM32F100RB
+
+config SIGNATURES
+	default n
+
+config RECV
+	default n
+
+config CONTROL
+	default n
+
+config OS_HOOKS
+	default n
+
+endif # SOC_STM32F100RB
+
+if SOC_STM32F103C8
+
+config CONSOLE
+	default n
+
+config RECV
+	default n
+
+config CONTROL
+	default n
+
+endif # SOC_STM32F103C8
+
+if SOC_STM32F103CB
+
+config SIGNATURES
+	default n
+
+config SHELL_DIAG
+	default n
+
+endif # SOC_STM32F103CB
+
+if SOC_STM32F103RB
+
+config SIGNATURES
+	default n
+
+config SHELL_DIAG
+	default n
+
+endif # SOC_STM32F103RB
+
+if SOC_STM32F401CC
+
+config SIGNATURES
+	default n
+
+config SHELL_DIAG
+	default n
+
+endif # SOC_STM32F401CC
+
+if SOC_STM32G031K8
+
+config CONSOLE
+	default n
+
+config RECV
+	default n
+
+config CONTROL
+	default n
+
+config SIGNATURES
+	default n
+
+config OS_HOOKS
+	default n
+
+endif # SOC_STM32G031K8
+
+# 32 KB of boot region and two 48 KB slots: the diagnostics don't fit beside the rest
+if SOC_STM32G071RB
+
+config SIGNATURES
+	default n
+
+config SHELL_DIAG
+	default n
+
+endif # SOC_STM32G071RB
+
+if SOC_STM32G431RB
+
+config SIGNATURES
+	default n
+
+config SHELL_DIAG
+	default n
+
+endif # SOC_STM32G431RB

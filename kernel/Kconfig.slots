@@ -1,0 +1,103 @@
+# Slots and updates: how many images, trial boots, rollback (kernel/policy.c).
+#
+# Part of the "Slots and updates" menu (Kconfig at the top of the tree).
+
+if KERNEL_FULL
+
+choice LAYOUT
+	prompt "Slots: single / A-B / A-B + golden"
+	depends on BUILD_MCU
+	default LAYOUT_AB
+	help
+	  single: one slot, no A/B at all. The smallest setup: a new image simply
+	  replaces the old one.
+
+	  ab: two slots; an update goes to the slot that isn't running, so a bad
+	  one can be rolled back.
+
+	  ab+golden: A/B plus a recovery image that is only ever replaced by a
+	  newer version.
+
+	  (RP boards use fixed presets with A/B + golden.)
+
+config LAYOUT_SINGLE
+	bool "single"
+
+config LAYOUT_AB
+	bool "ab"
+
+config LAYOUT_AB_GOLDEN
+	bool "ab+golden"
+
+endchoice
+
+config AUX_SLOTS
+	int "Extra (aux) slots"
+	depends on BUILD_MCU
+	depends on LAYOUT_AB_GOLDEN
+	range 0 3
+	default 0
+	help
+	  More images to boot from menu/config entries: a test build, a second OS,
+	  a factory-test firmware.
+
+config AB_TRIAL
+	bool "Updates must confirm (trial boots + automatic rollback)"
+	depends on !LAYOUT_SINGLE
+	default n if BUILD_MCU
+	default y
+	help
+	  A new A/B image gets a few boots to call sly_client_confirm(); if it
+	  doesn't, the bootloader goes back to the previous good image.
+
+	  Off: new images are trusted once their checks pass (right for stock
+	  Zephyr, FreeRTOS, Arduino firmware that knows nothing about MimiBoot).
+
+	  Off by default on bare-metal MCUs. The console's 'confirm' command
+	  confirms by hand.
+
+config TRIES
+	int "Trial boots before rollback"
+	depends on AB_TRIAL
+	range 1 20
+	default 3
+	help
+	  How many times an unconfirmed update is started before it is marked bad.
+
+config TRIAL_WATCHDOG
+	bool "Watchdog during trial boots"
+	depends on AB_TRIAL
+	default n if BUILD_MCU
+	default y
+	help
+	  Arm the watchdog before starting a trial image, so a hang also counts as
+	  a failed try.
+
+	  STM32 and nRF: the watchdog can't be stopped once started, so the app
+	  must keep refreshing it forever. Off by default on bare-metal MCUs.
+
+config TRIAL_MS
+	int "Trial watchdog timeout (ms)"
+	depends on TRIAL_WATCHDOG
+	range 1000 30000
+	default 15000
+	help
+	  Images can override it in their header (mbtool pack --trial-ms).
+
+config CRASH_GUARD
+	bool "Crash-loop guard"
+	depends on !LAYOUT_SINGLE
+	default y
+	help
+	  After several watchdog resets in a row of a confirmed image, boot the
+	  other good image (or golden) instead. Needs somewhere to fall back to,
+	  so not with a single slot.
+
+config ANTI_ROLLBACK
+	bool "Anti-rollback (security version floor)"
+	default y
+	help
+	  Once an image with security version N is confirmed, A/B images below N
+	  are refused, so nobody can reinstall an old vulnerable build.
+
+endif # KERNEL_FULL

@@ -1,0 +1,9 @@
+# STM32VLDISCOVERY / QEMU stm32vldiscovery (STM32F100RB)
+# (the keys: boards/README.md)
+category = "Discovery kits"
+uart = "usart1"
+tx = "A9"
+rx = "A10"
+led = "C9"
+led_active_high = true
+status = "emulator"

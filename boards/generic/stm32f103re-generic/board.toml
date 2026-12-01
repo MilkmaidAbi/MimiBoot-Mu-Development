@@ -1,0 +1,7 @@
+# STM32F103RE board (512 KB; console USART1 PA9/PA10)
+# (the keys: boards/README.md)
+category = "Custom boards (bare chip)"
+uart = "usart1"
+tx = "A9"
+rx = "A10"
+status = "built"

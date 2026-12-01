@@ -1,0 +1,2 @@
+# Sanguino / ATmega644P (16 MHz)
+CONFIG_BOARD_SANGUINO_644P=y

@@ -1,0 +1,2 @@
+# Raspberry Pi Pico 2 (RP2350, Hazard3 RISC-V)
+CONFIG_BOARD_PICO2_RISCV=y

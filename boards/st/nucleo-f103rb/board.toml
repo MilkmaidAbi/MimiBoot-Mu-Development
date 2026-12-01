@@ -1,0 +1,10 @@
+# Nucleo-F103RB (ST-LINK VCP = USART2)
+# (the keys: boards/README.md)
+category = "Nucleo boards"
+uart = "usart2"
+tx = "A2"
+rx = "A3"
+led = "A5"
+led_active_high = true
+button = "C13"
+status = "hardware"

@@ -1,4 +1,4 @@
-"""docs/OPTIONS.md from config/features.toml (+ measured sizes): every menu, every
+"""docs/OPTIONS.md from the Kconfig tree (+ measured sizes): every menu, every
 option with what it does, its default, what it needs and what it costs, and the
 presets. `python muconfigurator.py docs` regenerates it."""
 from __future__ import annotations
@@ -16,7 +16,7 @@ def _kb(n: int) -> str:
 def render(db: Db) -> str:
     sizes = {k: v for k, v in load().items() if k != "boards"}     # (per-board bases: the TUI's gauge)
     lines = ["# MimiBoot-Mu options", "",
-             "Generated from `config/features.toml` by `python muconfigurator.py docs`; don't edit by hand.",
+             "Generated from the Kconfig tree by `python muconfigurator.py docs`; don't edit by hand.",
              "Set options in the TUI (`python muconfigurator.py`) or with `python muconfigurator.py set ID=value`.", ""]
     if sizes:
         lines += ["**Cost** is the flash a feature adds when it is on, measured by building a reference board "

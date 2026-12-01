@@ -1,0 +1,3 @@
+config BOARD_FEATHER_M0
+	bool "Adafruit Feather M0 (Serial1 = SERCOM0 PA10/PA11: wire a USB-UART)"
+	select SOC_SAMD21G18A

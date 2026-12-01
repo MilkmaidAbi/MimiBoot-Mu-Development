@@ -1,0 +1,3 @@
+config BOARD_BLUEPILL
+	bool "Blue Pill (STM32F103C8, USART1 on PA9/PA10)"
+	select SOC_STM32F103C8

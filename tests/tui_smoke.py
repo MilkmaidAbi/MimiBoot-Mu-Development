@@ -47,7 +47,7 @@ def session(cols: int) -> dict:
     seen_cats = b"Nucleo boards" in screen
     key(b"\r")                          # Nucleo boards
     seen_details = b"tested" in screen and b"nucleo-f103rb" in screen
-    key(b"\r")                          # the first Nucleo (nucleo-f103rb)
+    key(b"\r")                          # the first Nucleo (by name: nucleo-f030r8)
     seen_main = b"Slots and updates" in screen and b"Start from a preset" in screen
     key(DOWN)                           # Slots and updates (the board line comes first)
     key(b"\r")
@@ -69,7 +69,7 @@ def session(cols: int) -> dict:
         f"{cols} cols: board list with details": seen_details,
         f"{cols} cols: home screen after picking a board": seen_main,
         f"{cols} cols: a menu opens": seen_menu,
-        f"{cols} cols: .config saved with the toggled option": 'MU_BOARD="nucleo-f103rb"' in text and "MU_AB_TRIAL=y" in text,
+        f"{cols} cols: .config saved with the toggled option": "CONFIG_BOARD_NUCLEO_F030R8=y" in text and "CONFIG_AB_TRIAL=y" in text,
     }
     if not all(ok.values()):
         print(text or "(no .config)")

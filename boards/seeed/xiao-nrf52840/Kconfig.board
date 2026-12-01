@@ -1,0 +1,3 @@
+config BOARD_XIAO_NRF52840
+	bool "Seeed XIAO nRF52840 (native USB only: USB-UART on TX P1.11 / RX P1.12)"
+	select SOC_NRF52840

@@ -1,0 +1,22 @@
+# Where MuConfigurator puts a build.
+#
+# Part of the "Build output" menu (Kconfig at the top of the tree).
+
+config OUTPUT_DIR
+	string "Output folder (each board gets a subfolder)"
+	default "~/MimiBoot"
+	help
+	  Where builds go: <folder>/<board>/. The default is MimiBoot in your home
+	  folder.
+
+	  Type any path, with or without quotes ("D:/firmware/boot" or
+	  ~/projects/boot). `muconfigurator.py build -o DIR` overrides it for one
+	  build.
+
+config EXPORT_SOURCE
+	bool "Also export the configured source tree (with a Makefile)"
+	help
+	  Copies exactly the sources this configuration compiles, the generated
+	  config header and linker script, and a Makefile into <output>/source/,
+	  so the bootloader can be rebuilt (or audited) without MuConfigurator. RP
+	  boards get the CMake project and the build command instead.

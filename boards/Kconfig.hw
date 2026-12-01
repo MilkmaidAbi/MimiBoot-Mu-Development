@@ -1,0 +1,31 @@
+# The board's own hardware: console speed, LED, button.
+#
+# Part of the "Board hardware" menu (Kconfig at the top of the tree).
+
+config BAUD
+	int "Console / upload baud rate"
+	depends on BUILD_MCU || BUILD_AVR
+	range 9600 1000000
+	default 115200
+	help
+	  The console UART's speed on bare-metal boards; on AVR, the STK500
+	  upload speed (avrdude -b, the Arduino IDE's upload.speed). A board can
+	  suggest its own in its Kconfig.defconfig: the 8 MHz Pro Mini uses
+	  57600, as Arduino's bootloader for it does.
+
+config BOARD_LED
+	bool "Use the board LED (lit while the bootloader waits for a key)"
+	depends on KERNEL_FULL
+	depends on BUILD_MCU
+	default y
+	help
+	  Off: the bootloader never touches the LED pin.
+
+config BOARD_BUTTON
+	bool "Board button opens the menu"
+	depends on KERNEL_FULL
+	depends on BUILD_MCU
+	default y
+	help
+	  Off: the bootloader never reads the button pin (the UART break-in and OS
+	  requests still work).

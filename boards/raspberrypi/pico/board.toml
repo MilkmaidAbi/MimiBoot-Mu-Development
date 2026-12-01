@@ -1,0 +1,5 @@
+# Raspberry Pi Pico (RP2040; RAM-loaded images only)
+# (the keys: boards/README.md)
+category = "Pico boards"
+pico_board = "pico"
+status = "hardware"

@@ -1,0 +1,3 @@
+config BOARD_NUCLEO_F411RE
+	bool "Nucleo-F411RE"
+	select SOC_STM32F411RE

@@ -1,0 +1,11 @@
+# Nucleo-G474RE (VCP = LPUART1 PA2/PA3)
+# (the keys: boards/README.md)
+category = "Nucleo boards"
+uart = "lpuart1"
+tx = "A2"
+rx = "A3"
+af = 12
+led = "A5"
+led_active_high = true
+button = "C13"
+status = "built"

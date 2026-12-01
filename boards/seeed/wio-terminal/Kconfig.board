@@ -1,0 +1,3 @@
+config BOARD_WIO_TERMINAL
+	bool "Seeed Wio Terminal (SAMD51P19; Pi-header UART = SERCOM2 PB26/PB27)"
+	select SOC_SAMD51P19A

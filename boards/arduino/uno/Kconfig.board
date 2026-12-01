@@ -1,0 +1,3 @@
+config BOARD_UNO
+	bool "Arduino Uno / Nano / Pro Mini 5V (ATmega328P, 16 MHz)"
+	select SOC_ATMEGA328P

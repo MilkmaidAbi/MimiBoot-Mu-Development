@@ -1,0 +1,3 @@
+config BOARD_NUCLEO_L432KC
+	bool "Nucleo-L432KC (VCP = USART2 PA2/PA15)"
+	select SOC_STM32L432KC

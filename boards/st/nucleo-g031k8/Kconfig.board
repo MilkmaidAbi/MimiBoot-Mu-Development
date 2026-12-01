@@ -1,0 +1,3 @@
+config BOARD_NUCLEO_G031K8
+	bool "Nucleo-G031K8"
+	select SOC_STM32G031K8

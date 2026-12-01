@@ -1,0 +1,12 @@
+# STM32F4DISCOVERY (F407VG; console USART2 PA2/PA3 - wire a USB-UART)
+# (the keys: boards/README.md)
+category = "Discovery kits"
+uart = "usart2"
+tx = "A2"
+rx = "A3"
+af = 7
+led = "D12"
+led_active_high = true
+button = "A0"
+button_active_high = true
+status = "built"

@@ -1,0 +1,2 @@
+# Adafruit Feather M4 Express (SAMD51J19; Serial1 = SERCOM5 PB16/PB17: wire a USB-UART)
+CONFIG_BOARD_FEATHER_M4=y

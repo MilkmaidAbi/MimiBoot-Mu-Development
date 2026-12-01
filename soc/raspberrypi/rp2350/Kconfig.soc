@@ -1,0 +1,13 @@
+# SoCs in soc/raspberrypi/rp2350/: a board selects one; each selects what it is.
+
+config SOC_RP2350_ARM
+	bool
+	select ARCH_ARM
+	select KERNEL_FULL
+	select BUILD_PICO
+
+config SOC_RP2350_RISCV
+	bool
+	select ARCH_RISCV
+	select KERNEL_FULL
+	select BUILD_PICO

@@ -1,6 +1,6 @@
 # MimiBoot-Mu options
 
-Generated from `config/features.toml` by `python muconfigurator.py docs`; don't edit by hand.
+Generated from the Kconfig tree by `python muconfigurator.py docs`; don't edit by hand.
 Set options in the TUI (`python muconfigurator.py`) or with `python muconfigurator.py set ID=value`.
 
 **Cost** is the flash a feature adds when it is on, measured by building a reference board with its defaults and again with that one option flipped: nucleo-f411re (mcu, default build 38.6 KB), uno (avr, default build 1.6 KB). Other chips differ a little (Cortex-M0 code is larger).
@@ -22,7 +22,7 @@ How many images the board holds and what happens when a new one arrives: A/B pai
 
 ### `LAYOUT`: Slots: single / A-B / A-B + golden
 
-default **ab**; ab+golden on RP; one of `single`, `ab`, `ab+golden`. (full core; builds: STM32/nRF/SAMD)
+default **ab**; one of `single`, `ab`, `ab+golden`. (full core; builds: STM32/nRF/SAMD)
 
 single: one slot, no A/B at all. The smallest setup: a new image simply replaces the old one.
 
@@ -332,6 +332,22 @@ Handy on the bench. Turn off for products: 'md' reads any flash or RAM the bootl
 
 C macro: `CONFIG_SHELL_DIAG`
 
+### `MENU_SECS`: Boot menu countdown (s)
+
+default **10**; 1..600; needs `CONSOLE`. (full core)
+
+How long the menu waits before booting the default entry, unless the config file says otherwise.
+
+C macro: `CONFIG_MENU_SECS`
+
+### `BREAK_IN_MS`: UART break-in window after reset (ms)
+
+default **300**; 0..5000; needs `CONSOLE`. (full core; builds: STM32/nRF/SAMD)
+
+Any key on the console UART within this window opens the menu (like U-Boot's autoboot delay). 0: only the button / OS requests open it, and boots don't wait at all.
+
+C macro: `CONFIG_BREAK_IN_MS`
+
 ### `RECV`: Image upload over the console (mbtool install / ota / ramboot)
 
 default **on**; needs `SHELL`; cost ~1.8 KB on nucleo-f411re. (full core)
@@ -339,6 +355,24 @@ default **on**; needs `SHELL`; cost ~1.8 KB on nucleo-f411re. (full core)
 Receive images in CRC-checked frames and write them to a slot.
 
 C macro: `CONFIG_RECV`
+
+### `SMP`: mcumgr / SMP on the console (Zephyr's update tools)
+
+default **off**; needs `RECV`; cost ~5.9 KB on nucleo-f411re. (full core)
+
+Speak the Simple Management Protocol on the console's UART, the subset MCUboot's serial recovery offers: image list, upload, test/confirm, erase, reset, echo, MCUmgr parameters. mcumgr, smpmgr, AuTerm and smpclient can then update the board: MimiBoot images and imgtool-signed Zephyr images alike. Open the console first (button, a key right after reset, or the app's request); SMP lines and the menu share the UART.
+
+"image" 0 means the A/B slot an update goes to, "image" N the Nth slot (as in MCUboot's direct upload). Golden is never written over SMP. With CONSOLE_AUTH, writes need the console unlocked. About 4 KB of code and SMP_BUF + 1.5 KB of RAM.
+
+C macro: `CONFIG_SMP`
+
+### `SMP_BUF`: SMP packet buffer (bytes)
+
+default **1024**; 256..4096; needs `SMP`. (full core)
+
+The largest SMP message the board takes (told to clients as buf_size). Bigger uploads faster, costs RAM.
+
+C macro: `CONFIG_SMP_BUF`
 
 ### `CONSOLE_USB`: Console over native USB (CDC serial port) instead of the UART
 
@@ -364,24 +398,6 @@ See USB_VID.
 
 C macro: `CONFIG_USB_PID`
 
-### `SMP`: mcumgr / SMP on the console (Zephyr's update tools)
-
-default **off**; needs `RECV`; cost ~5.9 KB on nucleo-f411re. (full core)
-
-Speak the Simple Management Protocol on the console's UART, the subset MCUboot's serial recovery offers: image list, upload, test/confirm, erase, reset, echo, MCUmgr parameters. mcumgr, smpmgr, AuTerm and smpclient can then update the board: MimiBoot images and imgtool-signed Zephyr images alike. Open the console first (button, a key right after reset, or the app's request); SMP lines and the menu share the UART.
-
-"image" 0 means the A/B slot an update goes to, "image" N the Nth slot (as in MCUboot's direct upload). Golden is never written over SMP. With CONSOLE_AUTH, writes need the console unlocked. About 4 KB of code and SMP_BUF + 1.5 KB of RAM.
-
-C macro: `CONFIG_SMP`
-
-### `SMP_BUF`: SMP packet buffer (bytes)
-
-default **1024**; 256..4096; needs `SMP`. (full core)
-
-The largest SMP message the board takes (told to clients as buf_size). Bigger uploads faster, costs RAM.
-
-C macro: `CONFIG_SMP_BUF`
-
 ### `CFG_FILE`: Boot config file in flash (entries, args, default, timeout)
 
 default **on**; off on STM32/nRF/SAMD. (full core)
@@ -396,23 +412,9 @@ C macro: `CONFIG_CFG_FILE`
 
 default **on**; needs `CFG_FILE`. (full core)
 
+The boot config file may also be written as GRUB menuentry blocks (state/grub.c turns them into the plain format). Off: the plain format only.
+
 C macro: `CONFIG_GRUB`
-
-### `MENU_SECS`: Boot menu countdown (s)
-
-default **10**; 1..600; needs `CONSOLE`. (full core)
-
-How long the menu waits before booting the default entry, unless the config file says otherwise.
-
-C macro: `CONFIG_MENU_SECS`
-
-### `BREAK_IN_MS`: UART break-in window after reset (ms)
-
-default **300**; 0..5000; needs `CONSOLE`. (full core; builds: STM32/nRF/SAMD)
-
-Any key on the console UART within this window opens the menu (like U-Boot's autoboot delay). 0: only the button / OS requests open it, and boots don't wait at all.
-
-C macro: `CONFIG_BREAK_IN_MS`
 
 ## Handoff and OS hooks
 
@@ -462,6 +464,8 @@ Console speed and whether the bootloader uses the board's LED and button.
 
 default **115200**; 9600..1000000. (builds: STM32/nRF/SAMD, AVR)
 
+The console UART's speed on bare-metal boards; on AVR, the STK500 upload speed (avrdude -b, the Arduino IDE's upload.speed). A board can suggest its own in its Kconfig.defconfig: the 8 MHz Pro Mini uses 57600, as Arduino's bootloader for it does.
+
 C macro: `CONFIG_BAUD`
 
 ### `BOARD_LED`: Use the board LED (lit while the bootloader waits for a key)
@@ -488,7 +492,7 @@ How much flash the bootloader keeps for itself; the slots start after it. `Show 
 
 default **chip**. (full core; builds: STM32/nRF/SAMD)
 
-chip: the chip's default from targets.toml (stable slot addresses across rebuilds).
+chip: the SoC's default (`boot` in soc/.../<family>.toml: stable slot addresses across rebuilds).
 
 auto: the smallest sector-aligned region the build fits in (slot addresses change when features change, so apps must be relinked).
 
@@ -552,6 +556,8 @@ C macro: `CONFIG_STK500`
 
 default **on**; needs `STK500`; cost ~60 B on uno. (AVR Lite)
 
+Serve avrdude's EEPROM reads and writes (-U eeprom:w:file.hex). Off saves a few bytes: EEPROM writes are ignored, and EEPROM reads return flash.
+
 C macro: `CONFIG_EEPROM_RW`
 
 ### `ENTRY`: When to listen for an upload
@@ -567,6 +573,8 @@ C macro: `CONFIG_ENTRY`
 ### `TIMEOUT_MS`: Upload wait (ms, a watchdog period)
 
 default **1000**; one of `250`, `500`, `1000`, `2000`, `4000`, `8000`; needs `STK500`. (AVR Lite)
+
+How long the bootloader listens with nothing arriving on the UART before it starts the app (when there is a good one). Shorter starts the app sooner after a reset; longer leaves more time to start an upload by hand.
 
 C macro: `CONFIG_TIMEOUT_MS`
 
@@ -586,11 +594,15 @@ C macro: `CONFIG_VERIFY`
 
 default **on**; needs `STK500`; cost ~-72 B on uno. (AVR Lite)
 
+With no good app (nothing uploaded yet, or its check failed), listen for an upload whatever caused the reset, and keep listening when the wait runs out. Off: listen only as ENTRY says, and reset when the wait runs out.
+
 C macro: `CONFIG_NOAPP_STAY`
 
 ### `APP_REQUEST`: Apps can reboot into the bootloader (sly_micro_enter_bootloader())
 
 default **on**; needs `STK500`; cost ~20 B on uno. (AVR Lite)
+
+An app can ask for the bootloader on its next reset with sly_micro_enter_bootloader() (client/sly_micro_avr.h): an "update" command in the app's own protocol, with no reset line needed.
 
 C macro: `CONFIG_APP_REQUEST`
 
@@ -616,6 +628,8 @@ C macro: `CONFIG_LITE_TRIAL`
 
 default **3**; 1..15; needs `LITE_TRIAL`. (AVR Lite)
 
+How many times a new upload is started without calling sly_micro_confirm() (client/sly_micro_avr.h) before the bootloader gives up on it.
+
 C macro: `CONFIG_LITE_TRIES`
 
 ### `SPM_API`: Flash-write service for apps (sly_micro_spm(): OTA, data in flash)
@@ -639,6 +653,8 @@ C macro: `CONFIG_STAGED_UPDATE`
 ### `LED`: Blink the board LED while the bootloader listens
 
 default **on**; cost ~18 B on uno. (AVR Lite)
+
+Toggle the board's LED (board.toml `led`) while the bootloader waits for an upload. Off, or on a board with no LED pin, the pin is never touched.
 
 C macro: `CONFIG_LED`
 

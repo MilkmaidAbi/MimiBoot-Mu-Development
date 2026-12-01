@@ -13,7 +13,7 @@
   python muconfigurator.py sizes                re-measure what each feature costs (for the TUI)
   python muconfigurator.py docs                 regenerate docs/OPTIONS.md
 
-Options are the ids from config/features.toml (`show` lists them).
+Options are the Kconfig symbols without CONFIG_ (`show` lists them).
 """
 import argparse
 import sys
@@ -96,7 +96,7 @@ def cmd_set(a, db):
         if "=" not in kv:
             raise SystemExit(f"expected ID=value, got {kv!r}")
         k, v = kv.split("=", 1)
-        k = k.upper().removeprefix("MU_")
+        k = k.upper().removeprefix("CONFIG_").removeprefix("MU_")
         try:
             cfg.set(k, v)
         except (KeyError, ValueError) as e:

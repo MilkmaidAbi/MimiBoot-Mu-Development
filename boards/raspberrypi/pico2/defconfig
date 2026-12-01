@@ -1,0 +1,2 @@
+# Raspberry Pi Pico 2 (RP2350, Arm)
+CONFIG_BOARD_PICO2=y

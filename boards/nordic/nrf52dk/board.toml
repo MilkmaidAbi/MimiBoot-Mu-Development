@@ -1,0 +1,8 @@
+# Nordic nRF52 DK (nRF52832; console = J-Link VCOM, P0.06/P0.08)
+# (the keys: boards/README.md)
+category = "Nordic development kits"
+tx = "P0.06"
+rx = "P0.08"
+led = "P0.17"
+button = "P0.13"
+status = "built"

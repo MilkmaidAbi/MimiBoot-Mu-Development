@@ -1,0 +1,7 @@
+# Arduino Nano 33 BLE (native USB only: USB-UART on TX P1.03 / RX P1.10)
+# (the keys: boards/README.md)
+category = "Maker boards (Adafruit, Seeed, Arduino)"
+tx = "P1.03"
+rx = "P1.10"
+led = "P0.24"
+status = "built"

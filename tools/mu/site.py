@@ -403,8 +403,8 @@ def boards_page(db: Db) -> str:
 def options_page(db: Db) -> str:
     from . import docs
     body = docs.render(db).split("\n", 1)[1]
-    body = body.replace("Generated from `config/features.toml` by `python muconfigurator.py docs`; don't edit by hand.",
-                        "Generated from `config/features.toml` in the MimiBoot-Mu repository (`python muconfigurator.py site`).")
+    body = body.replace("Generated from the Kconfig tree by `python muconfigurator.py docs`; don't edit by hand.",
+                        "Generated from the Slyvixen Kconfig tree (`python muconfigurator.py site`).")
     return "---\ntitle: Option reference\n---\n\n# Option reference\n" + body
 
 

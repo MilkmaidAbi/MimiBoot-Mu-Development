@@ -1,0 +1,3 @@
+config BOARD_NUCLEO_G071RB
+	bool "Nucleo-G071RB"
+	select SOC_STM32G071RB

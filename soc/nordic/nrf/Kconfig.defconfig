@@ -1,0 +1,24 @@
+# Defaults for small parts in soc/nordic/nrf/: features switched off so the bootloader
+# fits the chip's boot region. Suggestions only: any of them can be turned
+# back on (a build then says if it doesn't fit). Sourced before the options
+# themselves, so these defaults win.
+
+if SOC_NRF52810
+
+config SIGNATURES
+	default n
+
+config SHELL_DIAG
+	default n
+
+endif # SOC_NRF52810
+
+if SOC_NRF52811
+
+config SIGNATURES
+	default n
+
+config SHELL_DIAG
+	default n
+
+endif # SOC_NRF52811

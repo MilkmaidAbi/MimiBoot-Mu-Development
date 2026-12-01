@@ -1,0 +1,3 @@
+config BOARD_MICROBIT
+	bool "BBC micro:bit v1 / QEMU microbit (nRF51822; no VTOR: vector relay, apps keep RAM[0:8] free)"
+	select SOC_NRF51822

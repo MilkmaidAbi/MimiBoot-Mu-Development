@@ -1,0 +1,7 @@
+# BBC micro:bit v1 / QEMU microbit (nRF51822; no VTOR: vector relay, apps keep RAM[0:8] free)
+# (the keys: boards/README.md)
+category = "BBC micro:bit"
+tx = "P0.24"
+rx = "P0.25"
+button = "P0.17"
+status = "emulator"

@@ -1,0 +1,27 @@
+# SoCs in soc/microchip/avr/: a board selects one; each selects what it is.
+
+config SOC_SERIES_MEGAAVR
+	bool
+	select ARCH_AVR
+	select KERNEL_MICRO
+	select BUILD_AVR
+
+config SOC_ATMEGA328P
+	bool
+	select SOC_SERIES_MEGAAVR
+
+config SOC_ATMEGA168
+	bool
+	select SOC_SERIES_MEGAAVR
+
+config SOC_ATMEGA644P
+	bool
+	select SOC_SERIES_MEGAAVR
+
+config SOC_ATMEGA1284P
+	bool
+	select SOC_SERIES_MEGAAVR
+
+config SOC_ATMEGA2560
+	bool
+	select SOC_SERIES_MEGAAVR

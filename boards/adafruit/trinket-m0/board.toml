@@ -1,0 +1,12 @@
+# Adafruit Trinket M0 (SAMD21E18; UART = SERCOM0 PA06/PA07: wire a USB-UART)
+# (the keys: boards/README.md)
+category = "SAM D21 (Cortex-M0+)"
+sercom = 0
+tx = "PA06"
+rx = "PA07"
+mux = "D"
+rxpo = 3
+txpo = 1
+led = "PA10"
+led_active_high = true
+status = "built"

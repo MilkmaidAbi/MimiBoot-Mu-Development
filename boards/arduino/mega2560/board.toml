@@ -1,0 +1,6 @@
+# Arduino Mega 2560 (16 MHz; avrdude -c arduino, not the stk500v2 wiring bootloader)
+# (the keys: boards/README.md)
+category = "AVR: Arduino and classic ATmega"
+f_cpu = 16000000
+led = "B7"
+status = "built"

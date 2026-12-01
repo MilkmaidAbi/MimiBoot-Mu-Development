@@ -1,0 +1,3 @@
+config BOARD_NANO33BLE
+	bool "Arduino Nano 33 BLE (native USB only: USB-UART on TX P1.03 / RX P1.10)"
+	select SOC_NRF52840

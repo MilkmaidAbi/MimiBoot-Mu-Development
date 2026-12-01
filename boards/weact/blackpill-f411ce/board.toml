@@ -1,0 +1,10 @@
+# WeAct Black Pill F411CE (USART1 on PA9/PA10)
+# (the keys: boards/README.md)
+category = "Blue Pill / Black Pill"
+uart = "usart1"
+tx = "A9"
+rx = "A10"
+af = 7
+led = "C13"
+button = "A0"
+status = "built"

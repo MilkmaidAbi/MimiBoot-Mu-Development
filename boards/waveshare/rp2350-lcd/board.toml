@@ -1,0 +1,6 @@
+# Waveshare RP2350-LCD-1.28 (16 MB, Arm)
+# (the keys: boards/README.md)
+category = "Other RP2350 boards"
+pico_board = "pico2"
+flash = "16M"
+status = "hardware"

@@ -1,0 +1,6 @@
+# Arduino Diecimila / Nano (ATmega168, 16 MHz)
+# (the keys: boards/README.md)
+category = "AVR: Arduino and classic ATmega"
+f_cpu = 16000000
+led = "B5"
+status = "built"

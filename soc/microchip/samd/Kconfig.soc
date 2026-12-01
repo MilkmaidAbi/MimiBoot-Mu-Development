@@ -1,0 +1,35 @@
+# SoCs in soc/microchip/samd/: a board selects one; each selects what it is.
+
+config SOC_SAMD
+	bool
+	select ARCH_ARM
+	select KERNEL_FULL
+	select BUILD_MCU
+
+config SOC_SERIES_SAMD21
+	bool
+	select SOC_SAMD
+
+config SOC_SERIES_SAMD51
+	bool
+	select SOC_SAMD
+
+config SOC_SAMD21G18A
+	bool
+	select SOC_SERIES_SAMD21
+
+config SOC_SAMD21E18A
+	bool
+	select SOC_SERIES_SAMD21
+
+config SOC_SAMD51J19A
+	bool
+	select SOC_SERIES_SAMD51
+
+config SOC_SAMD51J20A
+	bool
+	select SOC_SERIES_SAMD51
+
+config SOC_SAMD51P19A
+	bool
+	select SOC_SERIES_SAMD51

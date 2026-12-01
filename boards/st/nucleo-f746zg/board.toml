@@ -1,0 +1,12 @@
+# Nucleo-F746ZG (ST-LINK VCP = USART3 PD8/PD9)
+# (the keys: boards/README.md)
+category = "Nucleo boards"
+uart = "usart3"
+tx = "D8"
+rx = "D9"
+af = 7
+led = "B0"
+led_active_high = true
+button = "C13"
+button_active_high = true
+status = "built"

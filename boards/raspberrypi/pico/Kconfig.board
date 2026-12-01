@@ -1,0 +1,3 @@
+config BOARD_PICO
+	bool "Raspberry Pi Pico (RP2040; RAM-loaded images only)"
+	select SOC_RP2040

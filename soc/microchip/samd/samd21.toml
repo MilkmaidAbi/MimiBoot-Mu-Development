@@ -1,0 +1,35 @@
+# SAM D21 (cortex-m0plus): what the whole family shares, then each chip.
+# Chips: samd21g18a, samd21e18a.
+# The keys are described in soc/README.md.
+
+[family]
+maker = "microchip"
+core = "komorebi"
+build = "mcu"
+vendor = "samd"
+cpu = "cortex-m0plus"
+series = 21
+flash_base = 0x00000000
+clock_hz = 8000000
+erase_unit = 256
+nvic_words = 1
+vtor_align = 256
+usb_irqs = [7, 7]                # USB (CONSOLE_USB)
+sercoms = [
+  { base = 0x42000800, gclk = 0x14, apb_off = 0x20, apb_bit = 2 },
+  { base = 0x42000C00, gclk = 0x15, apb_off = 0x20, apb_bit = 3 },
+  { base = 0x42001000, gclk = 0x16, apb_off = 0x20, apb_bit = 4 },
+  { base = 0x42001400, gclk = 0x17, apb_off = 0x20, apb_bit = 5 },
+  { base = 0x42001800, gclk = 0x18, apb_off = 0x20, apb_bit = 6 },
+  { base = 0x42001C00, gclk = 0x19, apb_off = 0x20, apb_bit = 7 },
+]
+[chip.samd21g18a]
+flash = "256K"
+ram = "32K"
+sectors = "64x4K"
+boot = "48K"
+[chip.samd21e18a]
+flash = "256K"
+ram = "32K"
+sectors = "64x4K"
+boot = "48K"

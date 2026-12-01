@@ -1,0 +1,3 @@
+config BOARD_NUCLEO_L476RG
+	bool "Nucleo-L476RG"
+	select SOC_STM32L476RG

@@ -1,0 +1,12 @@
+# Arduino Zero (console = EDBG virtual COM, SERCOM5 PB22/PB23)
+# (the keys: boards/README.md)
+category = "SAM D21 (Cortex-M0+)"
+sercom = 5
+tx = "PB22"
+rx = "PB23"
+mux = "D"
+rxpo = 3
+txpo = 1
+led = "PA17"
+led_active_high = true
+status = "built"

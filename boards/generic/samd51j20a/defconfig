@@ -1,0 +1,2 @@
+# SAM D51J20A board with the Feather M4 console pins (SERCOM5 PB16/PB17)
+CONFIG_BOARD_SAMD51J20A=y

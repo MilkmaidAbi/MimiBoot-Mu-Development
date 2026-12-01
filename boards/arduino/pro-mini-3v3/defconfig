@@ -1,0 +1,2 @@
+# Arduino Pro Mini 3.3V (ATmega328P, 8 MHz)
+CONFIG_BOARD_PRO_MINI_3V3=y

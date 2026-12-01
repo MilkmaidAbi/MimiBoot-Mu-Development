@@ -1,0 +1,3 @@
+config BOARD_FEATHER_NRF52840
+	bool "Adafruit Feather nRF52840 (native USB only: USB-UART on TX P0.25 / RX P0.24)"
+	select SOC_NRF52840

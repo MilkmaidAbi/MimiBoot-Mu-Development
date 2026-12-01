@@ -1,0 +1,25 @@
+# nRF51 (cortex-m0): what the whole family shares, then each chip.
+# Chips: nrf51822.
+# The keys are described in soc/README.md.
+
+[family]
+maker = "nordic"
+core = "komorebi"
+build = "mcu"
+vendor = "nrf"
+cpu = "cortex-m0"
+series = 51
+flash_base = 0x00000000
+clock_hz = 16000000
+time = "timer"
+page = 1024
+flash_lock = "mpu"              # MPU PROTENSET0/1, 4 KB blocks
+vectors = "relay"
+irqs = 32
+nvic_words = 1
+vtor_align = 4
+[chip.nrf51822]
+flash = "256K"
+ram = "16K"
+sectors = "64x4K"
+boot = "48K"

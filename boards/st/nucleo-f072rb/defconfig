@@ -1,0 +1,2 @@
+# Nucleo-F072RB (Cortex-M0, no VTOR: apps keep RAM[0:0xC0] free)
+CONFIG_BOARD_NUCLEO_F072RB=y

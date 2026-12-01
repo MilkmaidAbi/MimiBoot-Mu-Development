@@ -1,0 +1,10 @@
+# Nucleo-G031K8
+# (the keys: boards/README.md)
+category = "Nucleo boards"
+uart = "usart2"
+tx = "A2"
+rx = "A3"
+af = 1
+led = "C6"
+led_active_high = true
+status = "built"

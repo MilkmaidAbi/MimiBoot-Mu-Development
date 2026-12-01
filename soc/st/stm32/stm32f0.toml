@@ -1,0 +1,35 @@
+# STM32F0 (cortex-m0): what the whole family shares, then each chip.
+# Chips: stm32f030r8, stm32f072rb.
+# The keys are described in soc/README.md.
+
+[family]
+maker = "st"
+core = "komorebi"
+build = "mcu"
+vendor = "stm32"
+cpu = "cortex-m0"
+flash_driver = "F0F1"
+flash_regs = 0x40022000
+sysmem = 0x1FFFEC00
+rcc = 0x40021000
+rcc_csr = 0x24
+rmvf_bit = 24
+clock_hz = 8000000
+lsi_hz = 40000
+gpio = { base = 0x48000000, stride = 0x400, kind = "moder", rcc_off = 0x14, rcc_bit0 = 17 }
+uarts.usart1 = { base = 0x40013800, kind = "modern", rcc_off = 0x18, rcc_bit = 14 }
+uarts.usart2 = { base = 0x40004400, kind = "modern", rcc_off = 0x1C, rcc_bit = 17 }
+vectors = "remap"
+nvic_words = 1
+m0_vectors = 48
+[chip.stm32f030r8]
+flash = "64K"
+ram = "8K"
+sectors = "64x1K"
+boot = "24K"
+[chip.stm32f072rb]
+flash = "128K"
+ram = "16K"
+sectors = "64x2K"
+boot = "32K"
+sysmem = 0x1FFFC800

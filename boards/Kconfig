@@ -1,0 +1,15 @@
+# Boards. Each is a directory, boards/<vendor>/<board>/:
+#   Kconfig.board      its entry in the list below; selects its SoC
+#   board.toml         pins, console wiring, test status (boards/README.md)
+#   defconfig          `mu defconfig <board>` starts from this
+#   Kconfig.defconfig  optional: defaults of its own (a slower console, ...)
+
+choice BOARD_SELECT
+	prompt "Board"
+	help
+	  The board this build is for. Its SoC decides the architecture and
+	  kernel; its board.toml says how it is wired.
+
+orsource "*/*/Kconfig.board"
+
+endchoice

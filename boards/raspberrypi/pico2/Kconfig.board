@@ -1,0 +1,3 @@
+config BOARD_PICO2
+	bool "Raspberry Pi Pico 2 (RP2350, Arm)"
+	select SOC_RP2350_ARM

@@ -1,0 +1,55 @@
+# nRF52 (cortex-m4): what the whole family shares, then each chip.
+# Chips: nrf52832, nrf52833, nrf52840, nrf52810, nrf52811, nrf52820.
+# The keys are described in soc/README.md.
+
+[family]
+maker = "nordic"
+core = "komorebi"
+build = "mcu"
+vendor = "nrf"
+cpu = "cortex-m4"
+series = 52
+flash_base = 0x00000000
+clock_hz = 64000000
+time = "timer"
+page = 4096
+approtect_sw = true
+flash_lock = "bprot"            # BPROT on 805/810/811/832; the chips below with ACL override it
+nvic_words = 2
+vtor_align = 256
+[chip.nrf52832]
+flash = "512K"
+ram = "64K"
+sectors = "128x4K"
+boot = "48K"
+[chip.nrf52833]
+flash_lock = "acl"
+flash = "512K"
+ram = "128K"
+sectors = "128x4K"
+boot = "48K"
+[chip.nrf52840]
+flash_lock = "acl"
+flash = "1M"
+ram = "256K"
+sectors = "256x4K"
+boot = "48K"
+[chip.nrf52810]
+flash = "192K"
+ram = "24K"
+sectors = "48x4K"
+boot = "32K"
+nrf_uart = "uarte"
+[chip.nrf52811]
+flash = "192K"
+ram = "24K"
+sectors = "48x4K"
+boot = "32K"
+nrf_uart = "uarte"
+[chip.nrf52820]
+flash_lock = "acl"
+flash = "256K"
+ram = "32K"
+sectors = "64x4K"
+boot = "48K"
+nrf_uart = "uarte"

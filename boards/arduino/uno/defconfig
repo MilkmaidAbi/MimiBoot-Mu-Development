@@ -1,0 +1,2 @@
+# Arduino Uno / Nano / Pro Mini 5V (ATmega328P, 16 MHz)
+CONFIG_BOARD_UNO=y

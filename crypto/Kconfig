@@ -1,0 +1,279 @@
+# Checks and security: hashes, signatures, keys, encryption, locks.
+#
+# Part of the "Checks and security" menu (Kconfig at the top of the tree).
+
+if KERNEL_FULL
+
+choice BOOT_VERIFY
+	prompt "Check the image hash: every boot / once / never"
+	default BOOT_VERIFY_EVERY_BOOT
+	help
+	  every-boot: SHA-256 of the whole payload before every start (catches
+	  flash corruption; roughly 10-100 ms per 100 KB at reset clocks).
+
+	  once: the first boot of a new image hashes it and records that in the
+	  boot log; later boots only check the header. Faster boots; corruption
+	  that happens later goes unnoticed.
+
+	  never: header checks only. Images uploaded through MimiBoot (mbtool, the
+	  client library) are still hashed before their header is written; images
+	  written with a debugger are never checked. Fastest; for when something
+	  else guarantees the flash.
+
+	  'Refuse unsigned images' needs every-boot.
+
+config BOOT_VERIFY_EVERY_BOOT
+	bool "every-boot"
+
+config BOOT_VERIFY_ONCE
+	bool "once"
+
+config BOOT_VERIFY_NEVER
+	bool "never"
+
+endchoice
+
+config SIGNATURES
+	bool "Ed25519 signatures"
+	default y
+	help
+	  Verify image signatures against the public keys compiled in (KEYS).
+	  About 6 KB of code; checks take ~100-500 ms on a Cortex-M at reset
+	  clocks.
+
+config ECDSA
+	bool "ECDSA P-256 signatures as well"
+	depends on BUILD_MCU
+	depends on SIGNATURES
+	help
+	  Also accept images signed with ECDSA P-256: MimiBoot images signed with
+	  a P-256 key (mbtool keygen --type p256, then pack --key) and
+	  Zephyr/MCUboot images signed by imgtool with an ecdsa-p256 key (the
+	  ECDSA_SIG TLV). P-256 is on the EU's agreed-mechanisms list; Ed25519
+	  isn't (it is recommended by ETSI TS 119 312).
+
+	  Put the P-256 public keys (128 hex digits) in the KEYS file next to any
+	  Ed25519 ones. The arithmetic is micro-ecc v1.2 (BSD), about 5 KB; a
+	  check takes longer than Ed25519 on the small cores.
+
+config LMS
+	bool "LMS signatures (hash-based, post-quantum)"
+	help
+	  Accept images signed with LMS (RFC 8554, NIST SP 800-208): a signature
+	  scheme built on SHA-256 alone, so a quantum computer doesn't break it.
+	  CNSA 2.0 names it for firmware signing, and the EU's agreed-mechanisms
+	  list has it. Keys: 'mbtool keygen --type lms' (1024 signatures with the
+	  default H10, then a new key is needed); put the public key in the KEYS
+	  file, Ed25519 off if you want nothing a quantum computer could forge.
+
+	  LMS keys are stateful: each signature uses up one of the key's one-time
+	  keys. mbtool keeps count in the key file and saves it before a signature
+	  leaves; never copy that file or sign from two machines with it. The
+	  board side only verifies: about 2 KB of code (no Ed25519 needed), no
+	  extra RAM at boot (the signature is read from flash as it is checked),
+	  plus one signature-sized buffer (1.3-3 KB) for uploads. A check is ~600
+	  SHA-256 blocks with W4 keys (the default), ~4400 with W8. Console
+	  unlock, signed configs and revocation statements stay Ed25519.
+
+config REQUIRE_SIGNATURE
+	bool "Refuse unsigned images (secure boot)"
+	depends on SIGNATURES || LMS
+	help
+	  Only images signed by one of KEYS boot. Needs KEYS, and the hash on
+	  every boot.
+
+config KEYS
+	string "Trusted public keys file"
+	depends on SIGNATURES || LMS
+	default ""
+	help
+	  A text file with one public key per line: Ed25519 (64 hex digits, what
+	  mbtool keygen writes to keys/mimiboot.pub), P-256 (128, with ECDSA on)
+	  or LMS (112, with LMS on). Enter a path; quotes are fine.
+
+config REVOKE_KEYS
+	string "Key revocation keys file (who may revoke a signing key)"
+	depends on BUILD_MCU
+	depends on SIGNATURES
+	default ""
+	help
+	  Ed25519 public keys (one per line) whose statements make the board stop
+	  trusting one of its signing keys: 'mbtool revoke --key <revocation key>
+	  --keyid <id>'. Keep these keys offline and apart from KEYS: a leaked
+	  image key must not be able to revoke the good ones. The revocation is
+	  kept in the protected store, so it needs one: nRF with PROTECTED_FLOOR,
+	  or a two-stage build. A board never revokes the last key of a kind.
+	  Images signed only by a revoked key stop booting when signatures are
+	  required: re-sign them first.
+
+config ENCRYPTED_IMAGES
+	bool "Take encrypted images (AES-CTR + X25519, MCUboot's scheme)"
+	depends on BUILD_MCU
+	depends on RECV
+	help
+	  Images can travel encrypted: 'mbtool pack --encrypt <board.pub>' (or
+	  imgtool's ECIES-X25519 key envelope, the same format) encrypts the
+	  payload with a fresh AES key and wraps that key for the board. MimiBoot
+	  decrypts while the image comes in over the console or SMP, so slots hold
+	  plaintext, as MCUboot's primary slot does: this keeps update files and
+	  the link private, not the chip's flash. The hash and signature cover the
+	  plaintext. Apps can't install encrypted images through the client
+	  library (the key stays in the bootloader).
+
+	  The decryption key is compiled in (ENC_KEY): every board built from the
+	  binary shares it, and it is only as safe as the bootloader's flash. Lock
+	  the debug port (DEBUG_LOCK on nRF, read protection from 'mbtool
+	  provision' elsewhere), and don't leave the 'md' memory dump open to
+	  anyone (SHELL_DIAG needs CONSOLE_AUTH here). On a Cortex-M3 (STM32F1/F2)
+	  the key check's timing depends on the key (its multiplies end early on
+	  small numbers), so there CONSOLE_AUTH is required. About 3.5 KB of code
+	  (AES, X25519, HMAC/HKDF), 0.5 KB of RAM.
+
+config BOOT_RECORD
+	bool "Boot record for the app (measured boot)"
+	depends on BUILD_MCU
+	help
+	  Right before starting an image that asks for it (an
+	  SLY_BOOT_RECORD_BUFFER in its RAM, see mimiboot/sly_record.h), MimiBoot
+	  writes what held on this boot: signature verified and with which key,
+	  payload hashed, trial or not, the rollback floor, the payload hash, the
+	  SHA-256 of the bootloader's own image and a measurement binding the two
+	  with the image header. A server that knows both builds can recompute the
+	  measurement. It is a report the image can pass on, not attestation:
+	  nothing in it is signed by the device. Costs about 0.4 KB, and hashing
+	  the bootloader takes a few milliseconds on each boot of an image that
+	  asks.
+
+config ENC_KEY
+	string "Decryption key file (mbtool keygen --type x25519)"
+	depends on BUILD_MCU
+	depends on ENCRYPTED_IMAGES
+	default ""
+	help
+	  The board's X25519 private key, 64 hex digits ('mbtool keygen --type
+	  x25519 --out keys/board' writes board.key, this file, and board.pub,
+	  which 'mbtool pack --encrypt' takes). It ends up in the generated config
+	  header and the binary: keep the build folder as private as the key.
+
+config CFG_SIGNED
+	bool "Only use a boot config signed with your keys"
+	depends on CFG_FILE
+	depends on SIGNATURES
+	help
+	  The boot config decides what boots and with which arguments, so on a
+	  locked-down product it shouldn't be something anyone with flash access
+	  can rewrite. With this on, a config counts only if it carries an Ed25519
+	  signature from one of KEYS over its text, the target and a version
+	  number; anything else is ignored and the built-in entries apply. mbtool
+	  cfg push <file> --key <secret> signs it (version: the current time
+	  unless --cfg-version).
+
+	  On chips with the protected floor store (nRF, PROTECTED_FLOOR) an older
+	  signed config can't come back once a newer one was used. The console's
+	  'default' command and the app library can't change a signed config; 'cfg
+	  reset' goes back to the built-in entries.
+
+config FAULT_HARDENING
+	bool "Harden the boot decision against glitches"
+	default y
+	help
+	  Makes a voltage or clock glitch that skips one instruction much less
+	  likely to start an image that failed its checks. The hash and the final
+	  signature comparison run in constant time and twice; each check leaves a
+	  multi-bit token only when it really passes; right before jumping, the
+	  tokens and the rollback floor are checked again, from a different place
+	  in the code. A glitch now has to hit two independent spots.
+
+	  It doesn't make the chip glitch-proof (that takes hardware
+	  countermeasures), and costs a few hundred bytes.
+
+config CONSOLE_AUTH
+	bool "Console commands that change things need a signed unlock"
+	depends on BUILD_MCU
+	depends on SHELL
+	depends on SIGNATURES
+	help
+	  Until someone answers the 'unlock' challenge with a key from
+	  UNLOCK_KEYS, the console only lets you look (ls, info, verify, log...)
+	  and boot an entry as configured. Uploads, confirm/reject/erase, config
+	  changes, 'boot ... force', edited args, requests and the ROM loader all
+	  need the unlock. mbtool does it for you with --unlock-key.
+
+	  Five wrong answers lock the console until the next reset. On nRF the
+	  challenge comes from the hardware RNG; on other chips it is derived from
+	  the boot count and the clock (weaker: see docs/SECURITY.md).
+
+config UNLOCK_KEYS
+	string "Console unlock keys file"
+	depends on BUILD_MCU
+	depends on CONSOLE_AUTH
+	default ""
+	help
+	  Public keys (one per line, 64 hex digits; mbtool keygen) allowed to
+	  unlock the console. Empty: the image keys (KEYS). A separate key is
+	  better: whoever holds it can install images over the console, but not
+	  sign them.
+
+config BOOT_LOCK
+	bool "Lock the bootloader's flash before starting an image"
+	depends on BUILD_MCU
+	depends on SOC_NRF
+	help
+	  Right before it jumps, the bootloader write-protects its own region
+	  until the next reset (nRF51: MPU PROTENSET, nRF52805/810/811/832: BPROT,
+	  nRF52820/833/840: ACL). The started image can't erase or rewrite the
+	  bootloader or its keys; it can still write its slots, the boot log and
+	  the config.
+
+	  Protection also holds while a debugger is attached (DISABLEINDEBUG
+	  cleared); flashing with a debugger still works because it resets the
+	  chip first.
+
+	  Other chips lock their bootloader with persistent fuses or option bytes
+	  instead: mbtool provision prints the commands.
+
+config LOCK_GOLDEN
+	bool "Lock the golden (recovery) slot too"
+	depends on BUILD_MCU
+	depends on SOC_NRF
+	depends on BOOT_LOCK
+	depends on LAYOUT_AB_GOLDEN
+	default y
+	help
+	  With the bootloader's flash lock on, also write-protect the golden slot
+	  until reset, so a compromised app can't erase or replace the image the
+	  board falls back to. A new golden image is still installed through
+	  MimiBoot itself (console 'recv g force', mbtool), which runs before the
+	  lock; the app library can no longer write it.
+
+config PROTECTED_FLOOR
+	bool "Keep the rollback floors in the locked region"
+	depends on BUILD_MCU
+	depends on SOC_NRF
+	depends on BOOT_LOCK
+	help
+	  The anti-rollback floor and the newest golden version are kept in the
+	  last 4 KB of the bootloader region as well as in the boot log. The log
+	  is ordinary flash an app can rewrite; the copy in the locked region
+	  isn't, so a compromised app can't lower the floor and reinstall an old
+	  signed image.
+
+	  Costs one 4 KB page of the bootloader region (room for 256 raises).
+
+config DEBUG_LOCK
+	bool "Keep the debug port closed"
+	depends on BUILD_MCU
+	depends on SOC_NRF
+	help
+	  On nRF52 parts with the newer APPROTECT (most built since 2021), debug
+	  access is closed at reset and firmware opens it only if UICR says so.
+	  On: the bootloader never opens it and forces it closed until the next
+	  reset (APPROTECT.FORCEPROTECT), so neither it nor the app it starts can
+	  be debugged. Off: the bootloader opens it when UICR.APPROTECT is 0x5A,
+	  as Nordic's startup code does.
+
+	  Recovering a locked chip takes a full erase (nrfjprog --recover), which
+	  also removes the bootloader. Older nRF52 silicon and the nRF51 are
+	  locked with UICR alone: mbtool provision prints the command.
+
+endif # KERNEL_FULL

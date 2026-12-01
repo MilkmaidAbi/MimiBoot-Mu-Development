@@ -10,7 +10,7 @@
  *   port/samd    Microchip SAM D21 / D51
  *
  * Everything else (addresses, pins, sizes) comes from the generated config
- * header (muconfigurator.py renders it from config/targets.toml). Common macros:
+ * header (MuConfigurator renders it from the SoC and board data). Common macros:
  *
  *   SLY_FLASH_BASE/SIZE, SLY_RAM_BASE/SIZE, SLY_RAM2_BASE/SIZE, SLY_LOADER_RAM
  *   SLY_SECTOR_GROUPS        {start, size, count} erase units as the layout sees them

@@ -1,0 +1,27 @@
+# STM32F2 (cortex-m3): what the whole family shares, then each chip.
+# Chips: stm32f205rg.
+# The keys are described in soc/README.md.
+
+[family]
+maker = "st"
+core = "komorebi"
+build = "mcu"
+vendor = "stm32"
+cpu = "cortex-m3"
+flash_driver = "F2F4"
+flash_regs = 0x40023C00
+sysmem = 0x1FFF0000
+rcc = 0x40023800
+rcc_csr = 0x74
+rmvf_bit = 24
+clock_hz = 16000000
+lsi_hz = 32000
+gpio = { base = 0x40020000, stride = 0x400, kind = "moder", rcc_off = 0x30, rcc_bit0 = 0 }
+uarts.usart1 = { base = 0x40011000, kind = "legacy", rcc_off = 0x44, rcc_bit = 4 }
+uarts.usart2 = { base = 0x40004400, kind = "legacy", rcc_off = 0x40, rcc_bit = 17 }
+nvic_words = 8
+[chip.stm32f205rg]
+flash = "1M"
+ram = "128K"
+sectors = "4x16K,1x64K,7x128K"
+boot = "48K"

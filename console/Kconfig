@@ -1,0 +1,51 @@
+# The console: boot menu and command line (console/console.c).
+#
+# Part of the "Console, menu and upload" menu (Kconfig at the top of the tree).
+
+if KERNEL_FULL
+
+config CONSOLE
+	bool "Console with boot menu"
+	default y
+	help
+	  USB (RP) or UART (STM32, nRF, SAMD) text console with the boot menu.
+	  Without it, a board with nothing bootable falls back to the chip's ROM
+	  loader (RP, STM32; nRF and SAMD have none and wait for a debugger).
+
+config SHELL
+	bool "Command line (ls, boot, confirm, recv, erase, cfg ...)"
+	depends on CONSOLE
+	default y
+	help
+	  The console's command line ('c' in the menu). Off: the menu alone (pick
+	  an entry, edit its args, reboot). Uploads need it.
+
+config SHELL_DIAG
+	bool "Diagnostic commands (md memory dump, sha, log, layout, keys)"
+	depends on SHELL
+	default y
+	help
+	  Handy on the bench. Turn off for products: 'md' reads any flash or RAM
+	  the bootloader can see.
+
+config MENU_SECS
+	int "Boot menu countdown (s)"
+	depends on CONSOLE
+	range 1 600
+	default 10
+	help
+	  How long the menu waits before booting the default entry, unless the
+	  config file says otherwise.
+
+config BREAK_IN_MS
+	int "UART break-in window after reset (ms)"
+	depends on BUILD_MCU
+	depends on CONSOLE
+	range 0 5000
+	default 300
+	help
+	  Any key on the console UART within this window opens the menu (like
+	  U-Boot's autoboot delay). 0: only the button / OS requests open it, and
+	  boots don't wait at all.
+
+endif # KERNEL_FULL

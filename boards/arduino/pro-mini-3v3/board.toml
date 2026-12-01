@@ -1,0 +1,6 @@
+# Arduino Pro Mini 3.3V (ATmega328P, 8 MHz)
+# (the keys: boards/README.md)
+category = "AVR: Arduino and classic ATmega"
+f_cpu = 8000000
+led = "B5"
+status = "built"

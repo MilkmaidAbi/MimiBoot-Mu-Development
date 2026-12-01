@@ -1,0 +1,52 @@
+# Image formats the kernel accepts (kernel/image.c, kernel/formats.c).
+#
+# Part of the "Image formats" menu (Kconfig at the top of the tree).
+
+if KERNEL_FULL
+
+config IMG_NATIVE
+	bool "MimiBoot images (mbtool pack)"
+	default y
+	help
+	  The MIMG header: name, version, SHA-256, optional Ed25519 signature,
+	  anti-rollback counter, handoff address. The full-featured format.
+
+config IMG_MCUBOOT
+	bool "Zephyr / MCUboot images (imgtool, west sign)"
+	depends on BUILD_MCU || BUILD_PICO
+	help
+	  Boot images in MCUboot format: what Zephyr builds with
+	  CONFIG_BOOTLOADER_MCUBOOT=y and signs with imgtool / west sign.
+
+	  The SHA-256 TLV is checked like any image hash; an ED25519 TLV is
+	  checked against the build's keys (sign with: imgtool keygen -t ed25519).
+
+	  MuConfigurator writes a devicetree overlay (zephyr-partitions.overlay)
+	  so the Zephyr app links at the right slot.
+
+	  A Zephyr app confirms itself MCUboot's way (boot_write_img_confirmed(),
+	  the image_ok flag in the slot's trailer): MimiBoot honours that. Not
+	  supported: encrypted images, 'pure' signatures, MCUboot swap modes,
+	  mcumgr uploads.
+
+config IMG_RAW
+	bool "Raw firmware (FreeRTOS, bare metal, Arduino .bin)"
+	depends on BUILD_MCU
+	help
+	  Boot a plain .bin whose vector table sits at the very start of a slot
+	  (link the firmware at the slot address).
+
+	  No metadata means no integrity check: the bootloader only sanity-checks
+	  the stack pointer and reset vector.
+
+	  Prefer wrapping it (mbtool pack, link at slot + 0x1000) when you can.
+
+config RAM_IMAGES
+	bool "RAM images"
+	default y
+	help
+	  Images that are copied to RAM, checked there and started there, and the
+	  console's 'ramboot' (try an image without touching flash). The RP2040
+	  port needs this (it can't remap XIP slots).
+
+endif # KERNEL_FULL

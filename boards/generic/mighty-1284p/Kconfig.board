@@ -1,0 +1,3 @@
+config BOARD_MIGHTY_1284P
+	bool "MightyCore ATmega1284P (16 MHz)"
+	select SOC_ATMEGA1284P

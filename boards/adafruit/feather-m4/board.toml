@@ -1,0 +1,12 @@
+# Adafruit Feather M4 Express (SAMD51J19; Serial1 = SERCOM5 PB16/PB17: wire a USB-UART)
+# (the keys: boards/README.md)
+category = "SAM D51 (Cortex-M4F)"
+sercom = 5
+tx = "PB16"
+rx = "PB17"
+mux = "C"
+rxpo = 1
+txpo = 0
+led = "PA23"
+led_active_high = true
+status = "built"

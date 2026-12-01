@@ -1,0 +1,37 @@
+# STM32L4 (cortex-m4): what the whole family shares, then each chip.
+# Chips: stm32l432kc, stm32l476rg.
+# The keys are described in soc/README.md.
+
+[family]
+maker = "st"
+core = "komorebi"
+build = "mcu"
+vendor = "stm32"
+cpu = "cortex-m4"
+flash_driver = "L4G0G4"
+flash_regs = 0x40022000
+sysmem = 0x1FFF0000
+bker_bit = 11
+rcc = 0x40021000
+rcc_csr = 0x94
+rmvf_bit = 23
+clock_hz = 16000000
+clock_l4_hsi16 = true
+lsi_hz = 32000
+gpio = { base = 0x48000000, stride = 0x400, kind = "moder", rcc_off = 0x4C, rcc_bit0 = 0 }
+uarts.usart1 = { base = 0x40013800, kind = "modern", rcc_off = 0x60, rcc_bit = 14 }
+uarts.usart2 = { base = 0x40004400, kind = "modern", rcc_off = 0x58, rcc_bit = 17 }
+uarts.lpuart1 = { base = 0x40008000, kind = "lpuart", rcc_off = 0x5C, rcc_bit = 0 }
+nvic_words = 8
+[chip.stm32l432kc]
+flash = "256K"
+ram = "64K"
+sectors = "128x2K"
+boot = "48K"
+[chip.stm32l476rg]
+flash = "1M"
+ram = "96K"
+ram2 = "0x10000000:32K"
+sectors = "512x2K"
+bank_pages = 256
+boot = "64K"

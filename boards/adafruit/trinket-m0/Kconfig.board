@@ -1,0 +1,3 @@
+config BOARD_TRINKET_M0
+	bool "Adafruit Trinket M0 (SAMD21E18; UART = SERCOM0 PA06/PA07: wire a USB-UART)"
+	select SOC_SAMD21E18A

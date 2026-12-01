@@ -1,0 +1,94 @@
+# The bootloader's own flash region, and the two-stage (stage 0 + stage 1) build.
+#
+# Part of the "Bootloader region" menu (Kconfig at the top of the tree).
+
+if KERNEL_FULL
+
+config BOOT_SIZE
+	string "Bootloader region size (chip / auto / e.g. 32K)"
+	depends on BUILD_MCU
+	default "chip"
+	help
+	  chip: the SoC's default (`boot` in soc/.../<family>.toml: stable slot
+	  addresses across rebuilds).
+
+	  auto: the smallest sector-aligned region the build fits in (slot
+	  addresses change when features change, so apps must be relinked).
+
+	  32K / 48K ...: a fixed size.
+
+	  With TWO_STAGE this is stage 0's region (stage 0 + the store); chip
+	  means auto there.
+
+config TWO_STAGE
+	bool "Two-stage bootloader (updatable in the field)"
+	depends on BUILD_MCU
+	help
+	  Split MimiBoot in two. Stage 0 is small and never changes: it checks the
+	  two stage-1 copies (s1a, s1b) and starts the best one. Stage 1 is the
+	  whole bootloader (console, uploads, A/B, everything), and is updated
+	  like an app: upload a new one into the copy that isn't running (mbtool
+	  loader), reboot. A new stage 1 is on trial until it gets as far as
+	  starting an image; after 3 boots that don't, stage 0 goes back to the
+	  old copy.
+
+	  The build makes stage0.bin, stage1-s1a.img, stage1-s1b.img and
+	  mimiboot.bin (stage 0 + stage 1 in s1a: what goes on a new board).
+	  Stage-1 images are signed with STAGE1_SIGN_KEY and checked against
+	  S1_KEYS, separate from the app keys.
+
+config STAGE1_SIZE
+	string "Size of each stage-1 copy (auto / e.g. 64K)"
+	depends on BUILD_MCU
+	depends on TWO_STAGE
+	default "auto"
+	help
+	  auto: the measured stage 1 plus a quarter for later versions, plus its 4
+	  KB header, rounded up to sectors. A later stage 1 must fit, so leave
+	  room.
+
+config STAGE1_VERSION
+	string "Stage-1 version (x.y.z)"
+	depends on BUILD_MCU
+	depends on TWO_STAGE
+	default "1.0.0"
+	help
+	  Put in the stage-1 images. Between two working copies stage 0 starts the
+	  higher version; raise it with every release.
+
+config STAGE1_SECURITY
+	int "Stage-1 security version (anti-rollback)"
+	depends on BUILD_MCU
+	depends on TWO_STAGE
+	range 0 1000000
+	default 0
+	help
+	  Once a stage 1 with this security version has worked, stage 0 never
+	  starts one below it again. Raise it when a release fixes a security
+	  hole.
+
+config S1_KEYS
+	string "Stage-1 public keys file"
+	depends on BUILD_MCU
+	depends on TWO_STAGE
+	depends on SIGNATURES || LMS
+	default ""
+	help
+	  The keys stage 0 accepts a stage 1 from (Ed25519, P-256 with ECDSA on,
+	  or LMS with LMS on), one per line. LMS keys here make the bootloader
+	  update path post-quantum; prefer W4 keys (stage 0 checks both copies on
+	  every boot). Keep them apart from KEYS: a leaked app key must not be
+	  enough to replace the bootloader. Required with REQUIRE_SIGNATURE.
+
+config STAGE1_SIGN_KEY
+	string "Sign stage-1 images with (secret key file)"
+	depends on BUILD_MCU
+	depends on TWO_STAGE
+	depends on SIGNATURES || LMS
+	default ""
+	help
+	  mbtool keygen's .key file, used by the build to sign stage1-s1a.img and
+	  stage1-s1b.img. Empty: they are built unsigned (sign them later with
+	  mbtool sign --key).
+
+endif # KERNEL_FULL

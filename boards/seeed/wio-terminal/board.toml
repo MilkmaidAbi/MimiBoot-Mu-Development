@@ -1,0 +1,13 @@
+# Seeed Wio Terminal (SAMD51P19; Pi-header UART = SERCOM2 PB26/PB27)
+# (the keys: boards/README.md)
+category = "SAM D51 (Cortex-M4F)"
+sercom = 2
+tx = "PB26"
+rx = "PB27"
+mux = "C"
+rxpo = 1
+txpo = 0
+led = "PA15"
+led_active_high = true
+button = "PC26"
+status = "built"

@@ -1,0 +1,43 @@
+# SoCs in soc/nordic/nrf/: a board selects one; each selects what it is.
+
+config SOC_NRF
+	bool
+	select ARCH_ARM
+	select KERNEL_FULL
+	select BUILD_MCU
+
+config SOC_SERIES_NRF52
+	bool
+	select SOC_NRF
+
+config SOC_SERIES_NRF51
+	bool
+	select SOC_NRF
+
+config SOC_NRF52832
+	bool
+	select SOC_SERIES_NRF52
+
+config SOC_NRF52833
+	bool
+	select SOC_SERIES_NRF52
+
+config SOC_NRF52840
+	bool
+	select SOC_SERIES_NRF52
+
+config SOC_NRF52810
+	bool
+	select SOC_SERIES_NRF52
+
+config SOC_NRF52811
+	bool
+	select SOC_SERIES_NRF52
+
+config SOC_NRF52820
+	bool
+	select SOC_SERIES_NRF52
+
+config SOC_NRF51822
+	bool
+	select SOC_SERIES_NRF51

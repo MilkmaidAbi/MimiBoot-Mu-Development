@@ -1,0 +1,10 @@
+# SAM D51J20A board with the Feather M4 console pins (SERCOM5 PB16/PB17)
+# (the keys: boards/README.md)
+category = "SAM D51 (Cortex-M4F)"
+sercom = 5
+tx = "PB16"
+rx = "PB17"
+mux = "C"
+rxpo = 1
+txpo = 0
+status = "built"
