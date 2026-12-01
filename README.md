@@ -71,22 +71,32 @@ split costs no bytes.
 Known problems carried over from MimiBoot-Mu are listed in [BUGS.md](BUGS.md);
 they are fixed after the port reaches parity, each with a regression test.
 
-Next: the build moves to Kconfig (kconfiglib), with options and source lists
-next to the code they belong to, and MuConfigurator on top of it.
+## Configuring and building
 
-## Building and testing
+The configuration is Kconfig: options sit in Kconfig files next to the code
+they switch, boards are directories under `boards/`, chips are described
+under `soc/`. `mu` (MuConfigurator) edits a `.config` and builds it, from a
+menu, the command line, `make`, or CMake. See [docs/mu.md](docs/mu.md).
+
+```
+./mu defconfig nucleo-f411re hobby     # or: make nucleo-f411re_defconfig
+./mu menuconfig                         # or: make menuconfig
+./mu build                              # or: make
+./mu space                              # where the flash went
+```
 
 Linux or WSL. The images that MimiBoot-Mu sized its regions for come from Arm
 GNU Toolchain 15.2.rel1 and avr-gcc 7.3 (Arduino's); newer distribution
-compilers make some boards too big for their regions.
+compilers make some boards too big for their regions. The RISC-V board still
+builds on its own: `make -f boards/qemu/riscv-virt/Makefile`
+(riscv64-unknown-elf-gcc with picolibc).
 
 ```
-python3 muconfigurator.py                    # pick a board, build (Cortex-M, AVR, RP)
-make -f boards/qemu/riscv-virt/Makefile      # the RISC-V board (riscv64-unknown-elf-gcc + picolibc)
-
 python3 tests/run.py                         # the kernel on the host: simulated flash, power cuts, crypto
 python3 tests/test_profiles.py               # the kernel with features switched off
+python3 tests/test_mu.py                     # the Kconfig tree and the mu commands
 python3 tests/test_muconfigurator.py --build-all
+python3 tests/test_cmake.py                  # the CMake module: build, rebuild, boot in QEMU
 python3 tests/qemu/test_qemu.py              # STM32 + nRF51 in QEMU
 python3 tests/qemu/test_riscv.py             # RISC-V in QEMU
 python3 tests/avr/test_avr.py                # the micro kernel in simavr with avrdude

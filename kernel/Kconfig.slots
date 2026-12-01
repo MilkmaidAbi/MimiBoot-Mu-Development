@@ -100,4 +100,19 @@ config ANTI_ROLLBACK
 	  Once an image with security version N is confirmed, A/B images below N
 	  are refused, so nobody can reinstall an old vulnerable build.
 
+config DATA_SIZE
+	string "Flash kept for the app's own data (0, 64K, 1M ...)"
+	depends on BUILD_MCU
+	default "0"
+	help
+	  Space at the end of flash that no slot, log or config ever uses: for
+	  the app's settings, a file system (littlefs, FAT), NVS, logs. Rounded
+	  up to whole erase sectors; the slots share what is left, so bigger
+	  data means smaller slots (`mu layout` shows the split).
+
+	  Zephyr apps get it as storage_partition in zephyr-partitions.overlay,
+	  the label settings, NVS and littlefs look for. Other apps find it in
+	  layout.json and sly_config.cmake (SLYVIXEN_DATA_ADDRESS,
+	  SLYVIXEN_DATA_SIZE). The bootloader never writes there.
+
 endif # KERNEL_FULL

@@ -215,7 +215,14 @@ def mcu_layout(cfg: Config, boot_bytes: int | None = None, s1_bytes: int | None 
     if s1_bytes is None:
         s1_bytes = stage1_bytes(cfg)
     return plan(flash, t.get("sectors"), boot_bytes, cfg.effective("LAYOUT") or "ab",
-                cfg.effective("AUX_SLOTS") or 0, bool(cfg.effective("CFG_FILE")), s1_bytes if two else 0)
+                cfg.effective("AUX_SLOTS") or 0, bool(cfg.effective("CFG_FILE")), s1_bytes if two else 0,
+                data_bytes(cfg))
+
+
+def data_bytes(cfg: Config) -> int:
+    """DATA_SIZE: flash kept at the end for the app's own data (0: none)"""
+    v = str(cfg.effective("DATA_SIZE") or "0").strip()
+    return parse_size(v.upper()) if v else 0
 
 
 def mcu_ram(cfg: Config):
@@ -510,12 +517,14 @@ def mcu_outputs(cfg: Config, lay: Layout, out: Path, loader_ram: int | None = No
            "boot": {"offset": lay.boot.offset, "size": lay.boot.size},
            "floor": ({"offset": floor_region(cfg, lay)[0], "size": floor_region(cfg, lay)[1]} if floor_region(cfg, lay) else None),
            "log": [{"offset": r.offset, "size": r.size} for r in lay.log],
-           "cfg": [{"offset": r.offset, "size": r.size} for r in lay.cfg], "slots": slots, "notes": lay.notes}
+           "cfg": [{"offset": r.offset, "size": r.size} for r in lay.cfg], "slots": slots,
+           "data": {"offset": lay.data.offset, "size": lay.data.size, "address": fb + lay.data.offset} if lay.data.size else None,
+           "notes": lay.notes}
     (out / "layout.json").write_text(json.dumps(doc, indent=2) + "\n")
     rows = [f"MimiBoot-Mu layout for {t.name} ({t.chip_name}, {lay.flash_size // 1024} KB flash at 0x{fb:08x})",
             "", f"  {'region':8} {'address':>12} {'size':>8}  role"]
     for r in sorted(lay.regions(), key=lambda r: r.offset):
-        role = ROLE_NAMES.get(r.role, "") if r in lay.slots else ""
+        role = ROLE_NAMES.get(r.role, "") if r in lay.slots else "the app's own (DATA_SIZE)" if r is lay.data else ""
         rows.append(f"  {r.name:8} 0x{fb + r.offset:08x} {r.size // 1024:>6} K  {role}")
     fr = floor_region(cfg, lay)
     if fr:
@@ -616,8 +625,15 @@ def zephyr_overlay(cfg: Config, lay: Layout) -> str:
             parts.append((f"mimiboot_{s.name}_partition", f"mimiboot-{s.name}", s.offset, s.size))
         else:
             parts.append((names.get(i, f"slot{i}_partition"), f"image-{i}", s.offset, s.size))
+    if lay.data.size:                   # the label Zephyr's settings, NVS and littlefs look for
+        parts.append(("storage_partition", "storage", lay.data.offset, lay.data.size))
     lo = min(r.offset for r in lay.log + lay.cfg) if lay.log else 0
     hi = max(r.offset + r.size for r in lay.log + lay.cfg) if lay.log else 0
+    storage = (f" * storage_partition is the data area MuConfigurator kept (DATA_SIZE): Zephyr's\n"
+               f" * settings, NVS and littlefs use it as it is.\n") if lay.data.size else \
+              (" * This replaces the board's whole partition table: anything else in the board\n"
+               " * file that points at a partition label not defined below (e.g. storage_partition)\n"
+               " * has to go too (or set DATA_SIZE, which adds a storage_partition).\n")
     body = "".join(
         f"\t\t{lab}: partition@{off:x} {{\n\t\t\tlabel = \"{name}\";\n\t\t\treg = <0x{off:x} 0x{size:x}>;\n\t\t}};\n"
         for lab, name, off, size in parts)
@@ -630,10 +646,7 @@ def zephyr_overlay(cfg: Config, lay: Layout) -> str:
  *         --slot-size 0x{lay.slots[0].size:x} [--key key-ed25519.pem] zephyr.bin app.signed.bin
  * MimiBoot's boot-state log and config live at 0x{lo:x}..0x{hi:x}: no partition here
  * covers them, so keep Zephyr's settings/storage out of that range.
- * This replaces the board's whole partition table: anything else in the board
- * file that points at a partition label not defined below (e.g. storage_partition)
- * has to go too.
- */
+{storage} */
 / {{
 \tchosen {{
 \t\tzephyr,code-partition = &slot0_partition;

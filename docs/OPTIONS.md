@@ -92,6 +92,14 @@ Once an image with security version N is confirmed, A/B images below N are refus
 
 C macro: `CONFIG_ANTI_ROLLBACK`
 
+### `DATA_SIZE`: Flash kept for the app's own data (0, 64K, 1M ...)
+
+default **0**. (full core; builds: STM32/nRF/SAMD)
+
+Space at the end of flash that no slot, log or config ever uses: for the app's settings, a file system (littlefs, FAT), NVS, logs. Rounded up to whole erase sectors; the slots share what is left, so bigger data means smaller slots (`mu layout` shows the split).
+
+Zephyr apps get it as storage_partition in zephyr-partitions.overlay, the label settings, NVS and littlefs look for. Other apps find it in layout.json and sly_config.cmake (SLYVIXEN_DATA_ADDRESS, SLYVIXEN_DATA_SIZE). The bootloader never writes there.
+
 ## Image formats
 
 What a slot may contain: MimiBoot's own images, Zephyr / MCUboot images, plain firmware binaries, images that run from RAM.

@@ -29,7 +29,8 @@ SIZE_RE = re.compile(r"^\s*(\d+)\s*([KM]?)\s*$", re.I)
 # Options MuConfigurator itself consumes (paths, layout inputs, where to build):
 # they never become C macros.
 TOOL_ONLY = {"LAYOUT", "AUX_SLOTS", "KEYS", "REVOKE_KEYS", "ENC_KEY", "UNLOCK_KEYS", "BOOT_SIZE", "STAGE1_SIZE",
-             "STAGE1_VERSION", "STAGE1_SECURITY", "S1_KEYS", "STAGE1_SIGN_KEY", "OUTPUT_DIR", "EXPORT_SOURCE"}
+             "STAGE1_VERSION", "STAGE1_SECURITY", "S1_KEYS", "STAGE1_SIGN_KEY", "OUTPUT_DIR", "EXPORT_SOURCE",
+             "DATA_SIZE"}
 
 # The top-level menus: Kconfig menus have no ids or help text, so they live here
 # (a menu not listed gets an id from its title and no help).
@@ -699,6 +700,12 @@ class Config:
         out = []
         e = self.effective
         if self.t.core == "komorebi":
+            if str(e("DATA_SIZE") or "0").strip() not in ("", "0"):
+                try:
+                    if parse_size(str(e("DATA_SIZE")).strip().upper()) >= parse_size(self.t.get("flash")):
+                        out.append(("error", "DATA_SIZE is the whole flash: nothing is left for the bootloader and slots"))
+                except ValueError:
+                    out.append(("error", f"DATA_SIZE: a size like 64K or 1M (or 0), not {e('DATA_SIZE')!r}"))
             if not any(e(k) for k in ("IMG_NATIVE", "IMG_MCUBOOT", "IMG_RAW") if e(k) is not None):
                 out.append(("error", "enable at least one image format"))
             if e("REQUIRE_SIGNATURE") and e("BOOT_VERIFY") != "every-boot":

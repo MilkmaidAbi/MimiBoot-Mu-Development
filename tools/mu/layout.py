@@ -66,15 +66,29 @@ class Layout:
 
 
 def plan(flash_size: int, sector_spec: str, boot_bytes: int, slots: str = "ab", aux: int = 0,
-         cfg_file: bool = False, stage1_bytes: int = 0) -> Layout:
+         cfg_file: bool = False, stage1_bytes: int = 0, data_bytes: int = 0) -> Layout:
     """stage1_bytes: two-stage builds, the size of each stage-1 copy (s1a, s1b).
     They sit after the log and config (small sectors go to those first) and
-    come last in the slot table (A, B and golden keep their indexes)."""
+    come last in the slot table (A, B and golden keep their indexes).
+    data_bytes: flash at the end kept for the app's own data (DATA_SIZE), whole
+    sectors; the slots share what's left."""
     sectors = [(o, s) for o, s in parse_sectors(sector_spec) if o < flash_size]
     if sum(s for _, s in sectors) != flash_size:
         raise LayoutError(f"sector map covers {sum(s for _, s in sectors)} bytes, flash is {flash_size}")
     cur = 0
     notes = []
+    data = Region("data", flash_size, 0)
+    if data_bytes:
+        n, total = 0, 0
+        while total < data_bytes:
+            n += 1
+            if n > len(sectors):
+                raise LayoutError(f"DATA_SIZE ({data_bytes} bytes) is more than the whole flash")
+            total += sectors[-n][1]
+        data = Region("data", sectors[-n][0], total)
+        sectors_all, sectors = sectors, sectors[:-n]
+        if total > data_bytes:
+            notes.append(f"the data area is rounded up to {total // 1024} KB (whole sectors)")
 
     def take(name, minimum, role=0):
         nonlocal cur
@@ -149,7 +163,7 @@ def plan(flash_size: int, sector_spec: str, boot_bytes: int, slots: str = "ab", 
     if len(set(sizes)) > 1:
         notes.append("slot sizes differ (" + ", ".join(f"{r.name}={r.size // 1024}K" for r in slot_regions) +
                      f"): keep images under {min(sizes) // 1024} KB to fit any slot")
-    lay = Layout(flash_size, sectors, boot, log, cfg, slot_regions + stage1, Region("data", flash_size, 0), notes)
+    lay = Layout(flash_size, sectors_all if data.size else sectors, boot, log, cfg, slot_regions + stage1, data, notes)
     lay.check()
     return lay
 

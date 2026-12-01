@@ -385,9 +385,12 @@ def build_pico(cfg: Config, out: Path, log=print) -> dict:
 
 
 # ---------------------------------------------------------------------------
-def build(cfg: Config, out: Path | None = None, log=print) -> dict:
-    """build into out (default: the config's OUTPUT_DIR/<board>); EXPORT_SOURCE adds source/"""
-    out = Path(out) if out else cfg.output_dir()
+def build(cfg: Config, out: Path | None = None, log=print, config_path: Path | None = None) -> dict:
+    """build into out (default: the config's OUTPUT_DIR/<board>); EXPORT_SOURCE adds source/.
+    Also leaves what other tools need there (outputs.py): config.json, sly_config.cmake/.mk/.env,
+    build.d (config_path, the .config it came from, goes in its dependencies), compile_commands.json."""
+    # absolute: the compiler runs from the tree's root, so a relative folder would point elsewhere
+    out = (Path(out) if out else cfg.output_dir()).resolve()
     kind = cfg.t.build
     if kind == "mcu":
         from .layout import LayoutError
@@ -407,4 +410,6 @@ def build(cfg: Config, out: Path | None = None, log=print) -> dict:
         from .export import export_source
         export_source(cfg, out, info)
         info["files"] = list(info.get("files", [])) + ["source/"]
+    from . import outputs
+    info["files"] = list(info.get("files", [])) + outputs.write_all(cfg, out, info, config_path)
     return info
