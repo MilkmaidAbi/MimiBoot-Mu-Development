@@ -21,18 +21,18 @@
 
 #define LINE_MAX    128
 
-void sly_printf(const sly_port_t* p, const char* fmt, ...) {
-    if (!p->write) return;
+void sly_printf(const sly_platform_t* p, const char* fmt, ...) {
+    if (!p->console->write) return;
     char buf[256];
     va_list ap;
     va_start(ap, fmt);
     int n = vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
     if (n > (int)sizeof(buf) - 1) n = sizeof(buf) - 1;
-    if (n > 0) p->write(buf, (size_t)n);
+    if (n > 0) p->console->write(buf, (size_t)n);
 }
 
-static void put(const sly_port_t* p, const char* s) { if (p->write) p->write(s, strlen(s)); }
+static void put(const sly_platform_t* p, const char* s) { if (p->console->write) p->console->write(s, strlen(s)); }
 
 static const char* state_name(int st) {
     static const char* n[] = { "empty", "NEW", "TRIAL", "GOOD", "BAD" };
@@ -57,7 +57,7 @@ static void fmt_version(char* out, size_t cap, uint32_t v) {
              (unsigned long)SLY_VERSION_PATCH(v));
 }
 
-static int getc_wait(const sly_port_t* p, uint32_t ms) { return p->getc ? p->getc(ms) : -1; }
+static int getc_wait(const sly_platform_t* p, uint32_t ms) { return p->console->getc ? p->console->getc(ms) : -1; }
 
 /* One key for the menu or the line editor. With SMP, a line starting with an
  * SMP marker is mcumgr talking: it goes to sly_smp_frame and the caller sees
@@ -68,7 +68,7 @@ static int getc_wait(const sly_port_t* p, uint32_t ms) { return p->getc ? p->get
 #if CONFIG_SMP
 static sly_bcl_t* smp_log;
 static bool console_locked(void);
-static int con_getc(const sly_port_t* p, uint32_t ms) {
+static int con_getc(const sly_platform_t* p, uint32_t ms) {
     int c = getc_wait(p, ms);
     if (c == 0x06 || c == 0x04) {
         int d = getc_wait(p, 50);
@@ -88,7 +88,7 @@ static int con_getc(const sly_port_t* p, uint32_t ms) {
 #define con_getc getc_wait
 #endif
 
-__attribute__((unused)) static void refresh_headers(const sly_port_t* p, sly_slot_info_t* info) {
+__attribute__((unused)) static void refresh_headers(const sly_platform_t* p, sly_slot_info_t* info) {
     for (int i = 0; i < p->layout->n_slots; i++) {
         sly_slot_info_t fresh;
         sly_image_read_header(p, i, &fresh);
@@ -102,7 +102,7 @@ __attribute__((unused)) static void refresh_headers(const sly_port_t* p, sly_slo
 // Listings
 // ---------------------------------------------------------------------------
 
-static void slot_line(const sly_port_t* p, const sly_bcl_t* log, sly_slot_info_t* info, int i) {
+static void slot_line(const sly_platform_t* p, const sly_bcl_t* log, sly_slot_info_t* info, int i) {
     const sly_slot_rec_t* s = &log->cur.slot[i];
     char ver[16] = "";
     if (info[i].header_ok) fmt_version(ver, sizeof(ver), info[i].hdr.version);
@@ -116,7 +116,7 @@ static void slot_line(const sly_port_t* p, const sly_bcl_t* log, sly_slot_info_t
     if (log->cur.last_slot == i && log->cur.strikes) sly_printf(p, " %u strikes", log->cur.strikes);
 }
 
-static void cmd_ls(const sly_port_t* p, const sly_bcl_t* log, sly_slot_info_t* info) {
+static void cmd_ls(const sly_platform_t* p, const sly_bcl_t* log, sly_slot_info_t* info) {
     put(p, "    name                 version   arch  state\n");
     for (int i = 0; i < p->layout->n_slots; i++) {
         slot_line(p, log, info, i);
@@ -124,7 +124,7 @@ static void cmd_ls(const sly_port_t* p, const sly_bcl_t* log, sly_slot_info_t* i
     }
 }
 
-static void cmd_entries(const sly_port_t* p, const sly_config_t* cfg) {
+static void cmd_entries(const sly_platform_t* p, const sly_config_t* cfg) {
     sly_printf(p, "config: %s (seq %lu)%s, timeout %d s\n", cfg->from_flash ? "from flash" : "built-in", (unsigned long)cfg->seq,
               cfg->errors ? ", with errors" : "", cfg->timeout_s < 0 ? CONFIG_MENU_SECS : cfg->timeout_s);
     for (int i = 0; i < cfg->n; i++) {
@@ -135,7 +135,7 @@ static void cmd_entries(const sly_port_t* p, const sly_config_t* cfg) {
     }
 }
 
-static void cmd_info(const sly_port_t* p, const sly_bcl_t* log, sly_slot_info_t* info, int i) {
+static void cmd_info(const sly_platform_t* p, const sly_bcl_t* log, sly_slot_info_t* info, int i) {
     const sly_slot_def_t* r = &p->layout->slot[i];
     static const char* roles[] = { "-", "A/B", "golden", "aux", "stage 1" };
     sly_printf(p, "slot %s (%s): flash 0x%06lx, %lu KB\n", sly_slot_name(p, i), roles[r->role <= SLY_ROLE_STAGE1 ? r->role : 0],
@@ -161,15 +161,15 @@ static void cmd_info(const sly_port_t* p, const sly_bcl_t* log, sly_slot_info_t*
     sly_printf(p, ", %u trial starts, %u tries left%s\n", s->boots, s->tries_left, s->flags & SLY_SF_SIG_OK ? ", signature checked" : "");
 }
 
-static void cmd_verify(const sly_port_t* p, sly_slot_info_t* info, int i) {
+static void cmd_verify(const sly_platform_t* p, sly_slot_info_t* info, int i) {
     if (!info[i].header_ok) { sly_printf(p, "%s: no image\n", sly_slot_name(p, i)); return; }
     info[i].hash_state = 0;
     info[i].sig_state = 0;
-    uint32_t t0 = p->time_ms ? p->time_ms() : 0;
+    uint32_t t0 = p->sys->time_ms ? p->sys->time_ms() : 0;
     int rc = sly_image_verify(p, i, &info[i]);
-    uint32_t t1 = p->time_ms ? p->time_ms() : 0;
+    uint32_t t1 = p->sys->time_ms ? p->sys->time_ms() : 0;
     int sr = sly_image_check_sig(p, &info[i]);
-    uint32_t t2 = p->time_ms ? p->time_ms() : 0;
+    uint32_t t2 = p->sys->time_ms ? p->sys->time_ms() : 0;
     bool signd = info[i].hdr.flags & SLY_IMG_F_SIGNED;
     sly_printf(p, "%s: sha256 %s (%lu KB in %lu ms), signature %s", sly_slot_name(p, i), rc == SLY_OK ? "OK" : "MISMATCH",
               (unsigned long)(info[i].hdr.payload_size / 1024), (unsigned long)(t1 - t0),
@@ -180,7 +180,7 @@ static void cmd_verify(const sly_port_t* p, sly_slot_info_t* info, int i) {
 
 #if CONFIG_OS_HOOKS && CONFIG_SHELL
 // How the previous run ended: the OS's note in the mailbox, or what the reset hardware says
-static void cmd_last(const sly_port_t* p) {
+static void cmd_last(const sly_platform_t* p) {
     static const char* const why[] = { "unknown (a reset nobody announced)", "power-on", "reboot", "reboot for an update",
                                        "power-off", "panic", "fault", "watchdog", "the bootloader reset" };
     const sly_end_t* e = &sly_last_end;
@@ -194,7 +194,7 @@ static void cmd_last(const sly_port_t* p) {
 #endif
 
 #if CONFIG_SHELL_DIAG
-static void cmd_log(const sly_port_t* p, const sly_bcl_t* log) {
+static void cmd_log(const sly_platform_t* p, const sly_bcl_t* log) {
     const sly_bcl_rec_t* r = &log->cur;
     sly_printf(p, "log: %s, sector %d, generation %lu, record seq %lu, next free +0x%lx\n", log->fresh ? "empty" : "ok",
               log->sector, (unsigned long)log->generation, (unsigned long)r->seq, (unsigned long)log->next_off);
@@ -207,7 +207,7 @@ static void cmd_log(const sly_port_t* p, const sly_bcl_t* log) {
                   (unsigned long)r->slot[i].image_id, state_name(r->slot[i].state));
 }
 
-static void cmd_layout(const sly_port_t* p) {
+static void cmd_layout(const sly_platform_t* p) {
     const sly_layout_t* l = p->layout;
     sly_printf(p, "flash %lu KB, sector %lu, page %lu\n", (unsigned long)(l->flash_size / 1024), (unsigned long)l->sector_size,
               (unsigned long)l->page_size);
@@ -219,14 +219,14 @@ static void cmd_layout(const sly_port_t* p) {
     sly_printf(p, "  data   0x%06lx %5lu KB\n", (unsigned long)l->data.offset, (unsigned long)(l->data.size / 1024));
 }
 
-static void cmd_md(const sly_port_t* p, uint32_t off, uint32_t len) {
+static void cmd_md(const sly_platform_t* p, uint32_t off, uint32_t len) {
     if (len > 1024) len = 1024;
     if(off>UINT32_MAX-len)return;
-    const uint8_t*ram=p->ram_ptr?p->ram_ptr(off,len):NULL;
+    const uint8_t*ram=p->boot->ram_ptr?p->boot->ram_ptr(off,len):NULL;
     for (uint32_t a = off; a < off + len; a += 16) {
         uint8_t b[16];
         if(ram){size_t n=off+len-a<16?off+len-a:16;memset(b,0,16);memcpy(b,ram+a-off,n);}
-        else if (p->flash_read(a, b, 16) != SLY_OK) return;
+        else if (sly_flash_read(p, a, b, 16) != SLY_OK) return;
         sly_printf(p, "%06lx ", (unsigned long)a);
         for (int k = 0; k < 16; k++) sly_printf(p, "%s%02x", k == 8 ? "  " : " ", b[k]);
         put(p, "  |");
@@ -235,13 +235,13 @@ static void cmd_md(const sly_port_t* p, uint32_t off, uint32_t len) {
     }
 }
 
-static void cmd_sha(const sly_port_t* p, uint32_t off, uint32_t len) {
+static void cmd_sha(const sly_platform_t* p, uint32_t off, uint32_t len) {
     sly_sha256_t s;
     uint8_t buf[256], d[32];
     sly_sha256_init(&s);
     for (uint32_t done = 0; done < len;) {
         uint32_t n = len - done < sizeof(buf) ? len - done : (uint32_t)sizeof(buf);
-        if (p->flash_read(off + done, buf, n) != SLY_OK) { put(p, "read error\n"); return; }
+        if (sly_flash_read(p, off + done, buf, n) != SLY_OK) { put(p, "read error\n"); return; }
         sly_sha256_update(&s, buf, n);
         done += n;
     }
@@ -250,36 +250,36 @@ static void cmd_sha(const sly_port_t* p, uint32_t off, uint32_t len) {
     sly_printf(p, "  flash 0x%06lx +%lu\n", (unsigned long)off, (unsigned long)len);
 }
 
-static void cmd_keys(const sly_port_t* p) {
-    sly_printf(p, "signatures: %s\n", p->require_signature ? "REQUIRED (unsigned images are refused)" : "optional (checked when present)");
-    bool lms = CONFIG_LMS && p->lms_keys && p->lms_keys->count;
-    if ((!p->keys || !p->keys->count) && !lms) { put(p, "no trusted keys built in\n"); return; }
-    for (int k = 0; lms && k < p->lms_keys->count; k++) {
-        const uint8_t* key = p->lms_keys->keys[k];
+static void cmd_keys(const sly_platform_t* p) {
+    sly_printf(p, "signatures: %s\n", p->trust->require_signature ? "REQUIRED (unsigned images are refused)" : "optional (checked when present)");
+    bool lms = CONFIG_LMS && p->trust->lms_keys && p->trust->lms_keys->count;
+    if ((!p->trust->keys || !p->trust->keys->count) && !lms) { put(p, "no trusted keys built in\n"); return; }
+    for (int k = 0; lms && k < p->trust->lms_keys->count; k++) {
+        const uint8_t* key = p->trust->lms_keys->keys[k];
         uint32_t id = sly_lms_key_id(key);
         sly_printf(p, "  LMS key %d  id %08lx  H%u W%u%s\n", k, (unsigned long)id,
                   key[3] >= 0x0A ? 5u * (key[3] - 9u) : 5u * (key[3] - 4u), 1u << ((key[7] - 1u) & 3u),
                   CONFIG_REVOKE && sly_key_revoked(p, id) ? "  REVOKED" : "");
     }
-    for (int k = 0; p->keys && k < p->keys->count; k++) {
-        const uint8_t* key = p->keys->keys[k];
+    for (int k = 0; p->trust->keys && k < p->trust->keys->count; k++) {
+        const uint8_t* key = p->trust->keys->keys[k];
         uint32_t id = (uint32_t)key[0] | (uint32_t)key[1] << 8 | (uint32_t)key[2] << 16 | (uint32_t)key[3] << 24;
         sly_printf(p, "  key %d  ", k);
         for (int i = 0; i < 32; i++) sly_printf(p, "%02x", key[i]);
         sly_printf(p, "  id %08lx%s\n", (unsigned long)id, CONFIG_REVOKE && sly_key_revoked(p, id) ? "  REVOKED" : "");
     }
-    for (int k = 0; p->p256_keys && k < p->p256_keys->count; k++) {
-        const uint8_t* key = p->p256_keys->keys[k];
+    for (int k = 0; p->trust->p256_keys && k < p->trust->p256_keys->count; k++) {
+        const uint8_t* key = p->trust->p256_keys->keys[k];
         uint32_t id = (uint32_t)key[0] | (uint32_t)key[1] << 8 | (uint32_t)key[2] << 16 | (uint32_t)key[3] << 24;
         sly_printf(p, "  P-256 key %d  id %08lx%s\n", k, (unsigned long)id, CONFIG_REVOKE && sly_key_revoked(p, id) ? "  REVOKED" : "");
     }
-    if (CONFIG_REVOKE && p->revoke_keys && p->revoke_keys->count)
-        sly_printf(p, "%d revocation key(s): 'revoke <id>' takes a statement from mbtool revoke\n", p->revoke_keys->count);
+    if (CONFIG_REVOKE && p->trust->revoke_keys && p->trust->revoke_keys->count)
+        sly_printf(p, "%d revocation key(s): 'revoke <id>' takes a statement from mbtool revoke\n", p->trust->revoke_keys->count);
 }
 
 #endif /* CONFIG_SHELL_DIAG */
 
-static int commit_state(const sly_port_t* p, sly_bcl_t* log, int slot, int state, int reason, int tries) {
+static int commit_state(const sly_platform_t* p, sly_bcl_t* log, int slot, int state, int reason, int tries) {
     sly_bcl_rec_t r = log->cur;
     r.slot[slot].state = (uint8_t)state;
     r.slot[slot].bad_reason = (uint8_t)reason;
@@ -299,7 +299,7 @@ static uint32_t idle_limit_ms;
 
 // Read a line, starting from `init` (for editing args). Esc / Ctrl-C cancels: returns -1.
 // -2: nothing typed for idle_limit_ms.
-static int read_line(const sly_port_t* p, char* buf, int cap, const char* init) {
+static int read_line(const sly_platform_t* p, char* buf, int cap, const char* init) {
     uint32_t idle = 0;
     int n = 0;
     if (init) {
@@ -354,22 +354,22 @@ static const char* rest(const char* line, int skip) {
 // Booting from the console
 // ---------------------------------------------------------------------------
 
-static void report_refused(const sly_port_t* p, const sly_bcl_t* log, int slot) {
+static void report_refused(const sly_platform_t* p, const sly_bcl_t* log, int slot) {
     if (slot < 0 || slot >= p->layout->n_slots) { put(p, "not bootable\n"); return; }
     const sly_slot_rec_t* s = &log->cur.slot[slot];
     sly_printf(p, "%s: not bootable (%s%s%s)\n", sly_slot_name(p, slot), state_name(s->state), s->state == SLY_ST_BAD ? ": " : "",
               s->state == SLY_ST_BAD ? bad_name(s->bad_reason) : "");
 }
 
-static void launch_plan(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slot_info_t* info, const sly_plan_t* plan) {
+static void launch_plan(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slot_info_t* info, const sly_plan_t* plan) {
     sly_printf(p, "booting %s%s%s%s...\n", sly_slot_name(p, plan->choice.slot), plan->choice.trial ? " (trial)" : "",
               plan->choice.args[0] ? ", args: " : "", plan->choice.args);
-    if (p->console_close) p->console_close();
+    if (p->console->close) p->console->close();
     int rc = sly_boot(p, log, cfg, info, plan);
     sly_printf(p, "launch failed (%d)\n", rc);
 }
 
-static void boot_entry(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slot_info_t* info, int entry, const char* args) {
+static void boot_entry(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slot_info_t* info, int entry, const char* args) {
     sly_plan_t plan;
     if (sly_plan_entry(p, log, cfg, info, entry, args, &plan) != SLY_OK) {
         if (plan.base_dirty) sly_bcl_commit(log, &plan.base);       // keep what we learned (a bad hash...)
@@ -381,7 +381,7 @@ static void boot_entry(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, s
 }
 
 #if CONFIG_SHELL
-static void boot_slot(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slot_info_t* info, int slot, bool force, const char* args) {
+static void boot_slot(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slot_info_t* info, int slot, bool force, const char* args) {
     sly_plan_t plan;
     if (sly_plan_slot(p, log, info, slot, force, args, &plan) != SLY_OK) {
         if (plan.base_dirty) sly_bcl_commit(log, &plan.base);
@@ -397,17 +397,17 @@ static void boot_slot(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, sl
 // ---------------------------------------------------------------------------
 
 // I/O adapters: every sink context starts with the port pointer
-typedef struct { const sly_port_t* p; } io_ctx_t;
+typedef struct { const sly_platform_t* p; } io_ctx_t;
 static int io_getc(void* ctx, uint32_t ms) { return getc_wait(((io_ctx_t*)ctx)->p, ms); }
 static void io_puts(void* ctx, const char* s) { put(((io_ctx_t*)ctx)->p, s); }
 
-typedef struct { const sly_port_t* p; sly_image_hdr_t hdr; uint8_t* mem; } ram_sink_t;
+typedef struct { const sly_platform_t* p; sly_image_hdr_t hdr; uint8_t* mem; } ram_sink_t;
 
 static int ram_begin(void* ctx, const sly_image_hdr_t* hdr) {
     ram_sink_t* s = ctx;
     if (hdr->load_type != SLY_LOAD_RAM) return SLY_E_UNSUPP;
     if (strncmp(hdr->target, s->p->target, sizeof(hdr->target))) return SLY_E_UNSUPP;
-    s->mem = s->p->ram_ptr ? s->p->ram_ptr(hdr->load_addr, hdr->payload_size) : NULL;
+    s->mem = s->p->boot->ram_ptr ? s->p->boot->ram_ptr(hdr->load_addr, hdr->payload_size) : NULL;
     if (!s->mem) return SLY_E_REFUSED;
     sly_slot_info_t tmp;
     memset(&tmp, 0, sizeof(tmp));
@@ -442,26 +442,26 @@ static int ram_end(void* ctx) {
 
 _Static_assert(offsetof(sly_slot_sink_t, p) == 0 && offsetof(ram_sink_t, p) == 0, "sinks must start with the port");
 
-static void cmd_recv(const sly_port_t* p, int slot, bool force) {
+static void cmd_recv(const sly_platform_t* p, int slot, bool force) {
     if (sly_slot_role(p, slot) == SLY_ROLE_GOLDEN && !force) {
         put(p, "golden is the recovery image: 'recv g force' (and it must be a newer version)\n");
         return;
     }
     sly_slot_sink_t sink = { .p = p, .slot = slot };
     sly_recv_t r = { .ctx = &sink, .getc = io_getc, .puts = io_puts, .max_frame = 1024, .where = sly_slot_name(p, slot),
-                    .enc_key = p->enc_key, .begin = sly_sink_slot_begin, .data = sly_sink_slot_data, .end = sly_sink_slot_end };
+                    .enc_key = p->trust->enc_key, .begin = sly_sink_slot_begin, .data = sly_sink_slot_data, .end = sly_sink_slot_end };
     sly_recv(&r, NULL);
 }
 
-static void cmd_ramboot(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, const char* args) {
-    if (!p->ram_ptr || !p->launch_ram) { put(p, "this port can't run RAM images\n"); return; }
+static void cmd_ramboot(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg, const char* args) {
+    if (!p->boot->ram_ptr || !p->boot->launch_ram) { put(p, "this port can't run RAM images\n"); return; }
     ram_sink_t sink = { .p = p };
     sly_recv_t r = { .ctx = &sink, .getc = io_getc, .puts = io_puts, .max_frame = 1024, .where = "ram",
-                    .enc_key = p->enc_key, .begin = ram_begin, .data = ram_data, .end = ram_end };
+                    .enc_key = p->trust->enc_key, .begin = ram_begin, .data = ram_data, .end = ram_end };
     sly_image_hdr_t hdr;
     if (sly_recv(&r, &hdr) != SLY_OK) return;
     sly_printf(p, "starting %s from RAM at 0x%08lx...\n", hdr.name, (unsigned long)hdr.load_addr);
-    if (p->console_close) p->console_close();
+    if (p->console->close) p->console->close();
     int rc = sly_boot_ram(p, log, cfg, &hdr, args);
     sly_printf(p, "launch failed (%d)\n", rc);
 }
@@ -471,7 +471,7 @@ static void cmd_ramboot(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, 
 static char cfg_text[SLY_CFG_MAX + 1];
 
 // config text upload: "MB CFG READY <max>\n", then u16 length + text + u32 crc
-static void cmd_cfg_recv(const sly_port_t* p, sly_config_t* cfg) {
+static void cmd_cfg_recv(const sly_platform_t* p, sly_config_t* cfg) {
     char* text = cfg_text;
     // the target and whether a signature must follow, for mbtool
     sly_printf(p, "MB CFG READY %d %.16s %s\n", SLY_CFG_MAX, p->target, CONFIG_CFG_SIGNED ? "signed" : "plain");
@@ -506,7 +506,7 @@ static void cmd_cfg_recv(const sly_port_t* p, sly_config_t* cfg) {
     put(p, "MB DONE\n");
 }
 
-static void cmd_cfg(const sly_port_t* p, sly_config_t* cfg, int argc, char** argv) {
+static void cmd_cfg(const sly_platform_t* p, sly_config_t* cfg, int argc, char** argv) {
     char* text = cfg_text;
     const char* sub = argc > 1 ? argv[1] : "show";
     if (!strcmp(sub, "show")) {
@@ -514,7 +514,7 @@ static void cmd_cfg(const sly_port_t* p, sly_config_t* cfg, int argc, char** arg
         int n = sly_config_read_text(p, text, sizeof(cfg_text), &seq);
         if (n < 0) { put(p, "(no config in flash: built-in entries)\n"); cmd_entries(p, cfg); return; }
         sly_printf(p, "# config seq %lu, %d bytes\n", (unsigned long)seq, n);
-        p->write(text, (size_t)n);
+        p->console->write(text, (size_t)n);
         if (n && text[n - 1] != '\n') put(p, "\n");
     } else if (!strcmp(sub, "recv")) {
         cmd_cfg_recv(p, cfg);
@@ -529,7 +529,7 @@ static void cmd_cfg(const sly_port_t* p, sly_config_t* cfg, int argc, char** arg
     }
 }
 #else
-static void cmd_cfg(const sly_port_t* p, sly_config_t* cfg, int argc, char** argv) {
+static void cmd_cfg(const sly_platform_t* p, sly_config_t* cfg, int argc, char** argv) {
     (void)argc; (void)argv;
     put(p, "this build has no config file: the built-in entries apply\n");
     cmd_entries(p, cfg);
@@ -545,28 +545,28 @@ typedef enum { MENU_AUTO, MENU_BOOT, MENU_EDIT, MENU_SHELL, MENU_REBOOT, MENU_RO
 
 // One line saying what this build enforces, yellow when it is weaker than
 // signed-only + hash every boot + a locked bootloader (where the port can).
-static void security_line(const sly_port_t* p) {
-    bool keys = p->keys && p->keys->count;
-    bool weak = !p->require_signature || CONFIG_BOOT_VERIFY != CONFIG_BOOT_VERIFY_EVERY ||
-                (p->lockdown && strstr(p->lockdown, "NOT"));
+static void security_line(const sly_platform_t* p) {
+    bool keys = p->trust->keys && p->trust->keys->count;
+    bool weak = !p->trust->require_signature || CONFIG_BOOT_VERIFY != CONFIG_BOOT_VERIFY_EVERY ||
+                (p->sys->lockdown && strstr(p->sys->lockdown, "NOT"));
     sly_printf(p, "  %ssecurity: %s, hash %s, %s%s%s\033[0m\n", weak ? "\033[33m" : "\033[2m",
-              p->require_signature ? "signed images only" : keys ? "unsigned images ALLOWED" : "no signature checks",
+              p->trust->require_signature ? "signed images only" : keys ? "unsigned images ALLOWED" : "no signature checks",
               CONFIG_BOOT_VERIFY == CONFIG_BOOT_VERIFY_EVERY ? "every boot" : CONFIG_BOOT_VERIFY == CONFIG_BOOT_VERIFY_ONCE ? "once per image" : "never",
-              !CONFIG_ANTI_ROLLBACK ? "no anti-rollback" : p->floor ? "rollback floors in the bootloader's flash" : "rollback floor in the boot log",
-              p->lockdown ? ", " : "", p->lockdown ? p->lockdown : "");
+              !CONFIG_ANTI_ROLLBACK ? "no anti-rollback" : p->store ? "rollback floors in the bootloader's flash" : "rollback floor in the boot log",
+              p->sys->lockdown ? ", " : "", p->sys->lockdown ? p->sys->lockdown : "");
     // two-stage: which copy of stage 1 is running (mbtool reads "stage 1 from <slot>")
-    int s = p->stage1_slot ? p->stage1_slot() : -1;
+    int s = p->boot->stage1_slot ? p->boot->stage1_slot() : -1;
     sly_image_hdr_t h;
-    if (s >= 0 && s < p->layout->n_slots && p->flash_read(p->layout->slot[s].offset, &h, sizeof(h)) == SLY_OK &&
+    if (s >= 0 && s < p->layout->n_slots && sly_flash_read(p, p->layout->slot[s].offset, &h, sizeof(h)) == SLY_OK &&
         sly_image_check_header(p, &h, p->layout->slot[s].size) == SLY_OK)
         sly_printf(p, "  \033[2mstage 1 from %s, v%lu.%lu.%lu, security %lu\033[0m\n", sly_slot_name(p, s),
                   (unsigned long)SLY_VERSION_MAJOR(h.version), (unsigned long)SLY_VERSION_MINOR(h.version),
                   (unsigned long)SLY_VERSION_PATCH(h.version), (unsigned long)h.security_version);
 }
 
-static void draw_menu(const sly_port_t* p, const sly_bcl_t* log, const sly_config_t* cfg, sly_slot_info_t* info, int sel, int dflt, int secs) {
+static void draw_menu(const sly_platform_t* p, const sly_bcl_t* log, const sly_config_t* cfg, sly_slot_info_t* info, int sel, int dflt, int secs) {
     sly_printf(p, "\033[H\033[2J\033[1;38;5;208m  MimiBoot-Mu %s \"%s\"\033[0m   %s, %s\n", MIMIBOOT_VERSION, MIMIBOOT_CODENAME,
-              p->name, p->reset_reason ? p->reset_reason() : "");
+              p->name, p->sys->reset_reason ? p->sys->reset_reason() : "");
     security_line(p);
     put(p, "\n");
     for (int i = 0; i < cfg->n; i++) {
@@ -585,12 +585,12 @@ static void draw_menu(const sly_port_t* p, const sly_bcl_t* log, const sly_confi
         sly_printf(p, "%s\033[0m\n", i == dflt ? "  <- default" : "");
     }
     put(p, CONFIG_SHELL ? "\n   e  edit args    c  command line    r  reboot" : "\n   e  edit args    r  reboot");
-    put(p, p->reboot_rom ? "    u  ROM loader\n\n" : "\n\n");
+    put(p, p->sys->reboot_rom ? "    u  ROM loader\n\n" : "\n\n");
     if (secs >= 0) sly_printf(p, "   booting %s in %d s, any key stops the countdown   ", cfg->e[dflt].name, secs);
     else put(p, "   up/down + enter, or 1-8                                    ");
 }
 
-static menu_result_t menu(const sly_port_t* p, const sly_bcl_t* log, const sly_config_t* cfg, sly_slot_info_t* info, int dflt, int* pick) {
+static menu_result_t menu(const sly_platform_t* p, const sly_bcl_t* log, const sly_config_t* cfg, sly_slot_info_t* info, int dflt, int* pick) {
     int sel = dflt >= 0 && dflt < cfg->n ? dflt : 0;
     int secs = dflt >= 0 && dflt < cfg->n ? (cfg->timeout_s < 0 ? CONFIG_MENU_SECS : cfg->timeout_s) : -1;
     if (secs == 0) secs = 1;                            // the menu was asked for: show it at least briefly
@@ -678,12 +678,12 @@ static bool console_locked(void) { return !unlocked; }
 // 32 bytes that never repeat: hardware randomness where the port has it, mixed
 // with the boot count, a per-session counter and the clock. (Without a
 // hardware RNG this is only as good as those: docs/SECURITY.md.)
-static void make_nonce(const sly_port_t* p, const sly_bcl_t* log, uint8_t out[32]) {
+static void make_nonce(const sly_platform_t* p, const sly_bcl_t* log, uint8_t out[32]) {
     static uint32_t session;
     uint8_t rnd[32];
     memset(rnd, 0, sizeof rnd);
-    if (p->random) p->random(rnd, sizeof rnd);
-    uint32_t extra[3] = { log->cur.boot_count, ++session, p->time_ms ? p->time_ms() : 0 };
+    if (p->sys->random) p->sys->random(rnd, sizeof rnd);
+    uint32_t extra[3] = { log->cur.boot_count, ++session, p->sys->time_ms ? p->sys->time_ms() : 0 };
     sly_sha256_t s;
     sly_sha256_init(&s);
     sly_sha256_update(&s, rnd, sizeof rnd);
@@ -697,10 +697,10 @@ static int hexval(int c) {
     return c >= '0' && c <= '9' ? c - '0' : (c | 0x20) >= 'a' && (c | 0x20) <= 'f' ? (c | 0x20) - 'a' + 10 : -1;
 }
 
-static void cmd_unlock(const sly_port_t* p, const sly_bcl_t* log) {
+static void cmd_unlock(const sly_platform_t* p, const sly_bcl_t* log) {
     if (unlocked) { put(p, "MB UNLOCKED (already)\n"); return; }
     if (unlock_fails >= UNLOCK_MAX_FAILS) { put(p, "MB ERR locked out until reset\n"); return; }
-    if (!p->unlock_keys || !p->unlock_keys->count) { put(p, "MB ERR this build has no unlock keys\n"); return; }
+    if (!p->trust->unlock_keys || !p->trust->unlock_keys->count) { put(p, "MB ERR this build has no unlock keys\n"); return; }
     struct { char domain[sizeof UNLOCK_DOMAIN]; char target[16]; uint8_t nonce[32]; } msg;
     memset(&msg, 0, sizeof msg);
     memcpy(msg.domain, UNLOCK_DOMAIN, sizeof UNLOCK_DOMAIN);
@@ -719,8 +719,8 @@ static void cmd_unlock(const sly_port_t* p, const sly_bcl_t* log) {
         sig[i] = (uint8_t)(hi << 4 | lo);
     }
     bool good = false;
-    for (int k = 0; ok && !good && k < p->unlock_keys->count; k++)
-        good = sly_ed25519_verify(sig, &msg, sizeof msg, p->unlock_keys->keys[k]);
+    for (int k = 0; ok && !good && k < p->trust->unlock_keys->count; k++)
+        good = sly_ed25519_verify(sig, &msg, sizeof msg, p->trust->unlock_keys->keys[k]);
     memset(&msg, 0, sizeof msg);            // a nonce is used once
     if (good) {
         unlocked = true;
@@ -729,9 +729,9 @@ static void cmd_unlock(const sly_port_t* p, const sly_bcl_t* log) {
     }
     unlock_fails++;
     // each failure costs more time; after UNLOCK_MAX_FAILS, nothing until a reset
-    if (p->time_ms) {
-        uint32_t t0 = p->time_ms();
-        while (p->time_ms() - t0 < 1000u * unlock_fails) {}
+    if (p->sys->time_ms) {
+        uint32_t t0 = p->sys->time_ms();
+        while (p->sys->time_ms() - t0 < 1000u * unlock_fails) {}
     }
     sly_printf(p, "MB ERR bad response (%u of %u)\n", unlock_fails, UNLOCK_MAX_FAILS);
 }
@@ -752,7 +752,7 @@ static bool console_locked(void) { return false; }
 #if CONFIG_REVOKE
 // revoke <keyid>: stop trusting a signing key. The statement comes on the next
 // line (128 hex digits), signed by a REVOKE_KEYS key; mbtool revoke makes it.
-static void cmd_revoke(const sly_port_t* p, const char* arg) {
+static void cmd_revoke(const sly_platform_t* p, const char* arg) {
     if (!arg) { put(p, "revoke <keyid, 8 hex digits> (mbtool revoke makes the statement)\n"); return; }
     uint32_t id = 0;
     int n = 0;
@@ -781,7 +781,7 @@ static void cmd_revoke(const sly_port_t* p, const char* arg) {
 #endif /* CONFIG_REVOKE */
 
 // returns true for "exit" (boot normally), false for "menu"
-static bool shell(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slot_info_t* info) {
+static bool shell(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slot_info_t* info) {
     put(p, "\nMimiBoot-Mu command line. 'help' for commands.\n");
     char line[LINE_MAX], copy[LINE_MAX];
     char* argv[8];
@@ -816,7 +816,7 @@ static bool shell(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_sl
             sly_printf(p, "%s holds a copy of the bootloader (stage 1): recv, erase, info and verify only\n", sly_slot_name(p, slot));
             continue;
         }
-        if (slot >= 0 && p->stage1_slot && p->stage1_slot() == slot && (!strcmp(cmd, "recv") || !strcmp(cmd, "erase"))) {
+        if (slot >= 0 && p->boot->stage1_slot && p->boot->stage1_slot() == slot && (!strcmp(cmd, "recv") || !strcmp(cmd, "erase"))) {
             sly_printf(p, "%s is the stage 1 running now: update the other copy\n", sly_slot_name(p, slot));
             continue;
         }
@@ -852,7 +852,7 @@ static bool shell(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_sl
                 r.request = SLY_REQ_BOOT_ONCE;
                 r.request_arg = (uint8_t)slot;
             } else { put(p, "once <entry|slot> [args...]\n"); continue; }
-            if (sly_bcl_commit(log, &r) == SLY_OK && p->reboot) { put(p, "rebooting for one boot of it\n"); p->reboot(); }
+            if (sly_bcl_commit(log, &r) == SLY_OK && p->sys->reboot) { put(p, "rebooting for one boot of it\n"); p->sys->reboot(); }
         } else if (!strcmp(cmd, "confirm")) {
             if (!info[slot].header_ok) { put(p, "no image\n"); continue; }
             sly_bcl_rec_t r = log->cur;
@@ -895,8 +895,8 @@ static bool shell(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_sl
 #endif
         else if (!strcmp(cmd, "menu")) return false;
         else if (!strcmp(cmd, "exit")) return true;
-        else if (!strcmp(cmd, "reboot")) { if (p->reboot) p->reboot(); }
-        else if (!strcmp(cmd, "bootsel")) { if (p->reboot_rom) p->reboot_rom(); }
+        else if (!strcmp(cmd, "reboot")) { if (p->sys->reboot) p->sys->reboot(); }
+        else if (!strcmp(cmd, "bootsel")) { if (p->sys->reboot_rom) p->sys->reboot_rom(); }
 
         else if(!strcmp(cmd,"capabilities")){sly_printf(p,"api %u caps 0x%08lx target %s primary %s\n",SLY_CONTROL_API_VERSION,(unsigned long)sly_control_caps(p),p->target,arch_name(p->arch));}
         else if(!strcmp(cmd,"default")){int rc=argc==2?sly_config_set_default(p,argv[1]):SLY_E_BADARG;if(!rc)sly_config_load(p,cfg);sly_printf(p,"default: %d\n",rc);}
@@ -905,7 +905,7 @@ static bool shell(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_sl
             if(!strcmp(cmd,"profile")){
                 valid=argc==4;if(valid){q.action=SLY_CONTROL_ENTRY;snprintf(q.entry,sizeof q.entry,"%s",argv[1]);q.topology.core0=!strcmp(argv[2],"arm")?SLY_ARCH_ARM:!strcmp(argv[2],"riscv")?SLY_ARCH_RISCV:255;q.topology.core1=!strcmp(argv[3],"arm")?SLY_ARCH_ARM:!strcmp(argv[3],"riscv")?SLY_ARCH_RISCV:255;}
             }else{valid=argc==2;if(valid){if(!strcmp(argv[1],"restart"))q.action=SLY_CONTROL_RESTART;else if(!strcmp(argv[1],"menu"))q.action=SLY_CONTROL_MENU;else if(!strcmp(argv[1],"config"))q.action=SLY_CONTROL_CONFIG;else if(!strcmp(argv[1],"flash"))q.action=SLY_CONTROL_FLASH;else if(!strcmp(argv[1],"bootsel"))q.action=SLY_CONTROL_ROM;else valid=false;}}
-            int rc=valid?sly_control_submit(p,&q):SLY_E_BADARG;sly_printf(p,"control: %d\n",rc);if(!rc&&p->reboot)p->reboot();
+            int rc=valid?sly_control_submit(p,&q):SLY_E_BADARG;sly_printf(p,"control: %d\n",rc);if(!rc&&p->sys->reboot)p->sys->reboot();
         }
 #if CONFIG_REVOKE
         else if (!strcmp(cmd, "revoke")) cmd_revoke(p, argc > 1 ? argv[1] : NULL);
@@ -919,7 +919,7 @@ static bool shell(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_sl
 }
 #endif /* CONFIG_SHELL */
 
-void sly_console(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slot_info_t info[SLY_MAX_SLOTS], const sly_plan_t* plan) {
+void sly_console(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slot_info_t info[SLY_MAX_SLOTS], const sly_plan_t* plan) {
     bool bootable = plan->choice.slot != SLY_SLOT_NONE;
 #if CONFIG_SMP
     smp_log = log;
@@ -928,9 +928,9 @@ void sly_console(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slo
     // after a while and boot it; with nothing, hand over to the ROM loader
     // so the device can still be flashed.
     uint32_t wait = plan->choice.flash_mode ? SLY_FLASH_WAIT_MS : bootable ? 15000 : 120000;
-    if (!p->console_open || !p->console_open(wait)) {
+    if (!p->console->open || !p->console->open(wait)) {
         if (bootable) return;                       // the caller boots the normal choice
-        if (p->reboot_rom) p->reboot_rom();
+        if (p->sys->reboot_rom) p->sys->reboot_rom();
         return;
     }
 #if CONFIG_SHELL                                   /* without a command line both fall back to the menu */
@@ -950,7 +950,7 @@ void sly_console(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slo
         if (leave) return;
     }
 #endif
-    if (!bootable) put(p, p->reboot_rom ? "\n\033[33mnothing bootable: install an image (mbtool.py install) or 'u' for the ROM loader\033[0m\n"
+    if (!bootable) put(p, p->sys->reboot_rom ? "\n\033[33mnothing bootable: install an image (mbtool.py install) or 'u' for the ROM loader\033[0m\n"
                                         : "\n\033[33mnothing bootable: install an image (mbtool.py install)\033[0m\n");
     int dflt = bootable ? cfg->def : -1;
     for (;;) {
@@ -983,12 +983,12 @@ void sly_console(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slo
 #endif
                 break;
             case MENU_REBOOT:
-                if (p->reboot) p->reboot();
+                if (p->sys->reboot) p->sys->reboot();
                 return;
             case MENU_ROM:
                 // the chip's ROM loader can read and write flash: as much as the console itself
                 if (console_locked()) { put(p, "locked: the ROM loader needs 'unlock' in the command line\n"); getc_wait(p, 3000); break; }
-                if (p->reboot_rom) p->reboot_rom();
+                if (p->sys->reboot_rom) p->sys->reboot_rom();
                 return;
         }
         dflt = -1;              // state may have changed: no countdown on a stale choice
@@ -997,19 +997,19 @@ void sly_console(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slo
 
 #else /* !CONFIG_CONSOLE */
 
-void sly_printf(const sly_port_t* p, const char* fmt, ...) { (void)p; (void)fmt; }
+void sly_printf(const sly_platform_t* p, const char* fmt, ...) { (void)p; (void)fmt; }
 
 // No console: nobody to talk to. With something bootable the caller boots it.
 // With nothing: hand over to the chip's own ROM loader so the board can still
 // be flashed (STM32 system memory, RP BOOTSEL); without one, wait a second
 // (a debugger may be writing a slot) and let sly_main decide again.
-void sly_console(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slot_info_t info[SLY_MAX_SLOTS], const sly_plan_t* plan) {
+void sly_console(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slot_info_t info[SLY_MAX_SLOTS], const sly_plan_t* plan) {
     (void)log; (void)cfg; (void)info;
     if (plan->choice.slot != SLY_SLOT_NONE) return;
-    if (p->reboot_rom) p->reboot_rom();
-    if (p->time_ms) {
-        uint32_t t0 = p->time_ms();
-        while (p->time_ms() - t0 < 1000) {}
+    if (p->sys->reboot_rom) p->sys->reboot_rom();
+    if (p->sys->time_ms) {
+        uint32_t t0 = p->sys->time_ms();
+        while (p->sys->time_ms() - t0 < 1000) {}
     }
 }
 
@@ -1019,7 +1019,7 @@ void sly_console(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slo
 // watch's graphical menu) sets sly_menu_override at startup.
 sly_menu_fn sly_menu_override;
 
-void sly_menu(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg,
+void sly_menu(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg,
              sly_slot_info_t info[SLY_MAX_SLOTS], const sly_plan_t* plan) {
     if (sly_menu_override) sly_menu_override(p, log, cfg, info, plan);
     else sly_console(p, log, cfg, info, plan);

@@ -160,7 +160,7 @@ int sly_sink_slot_check(void* ctx, const sly_image_hdr_t* hdr) {
     // a stage 1 only into the stage-1 copy that isn't running, linked for it; nothing else there
     int rc = sly_stage1_accepts(s->p, s->slot, hdr);
     if (rc != SLY_OK) return rc;
-    if (s->p->stage1_slot && s->p->stage1_slot() == s->slot) return SLY_E_REFUSED;
+    if (s->p->boot->stage1_slot && s->p->boot->stage1_slot() == s->slot) return SLY_E_REFUSED;
     // refuse early what could never boot: unsigned / badly signed when required
     sly_slot_info_t tmp;
     memset(&tmp, 0, sizeof(tmp));

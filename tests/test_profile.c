@@ -192,15 +192,15 @@ int main(void) {
 #if CONFIG_ECDSA
     // imgtool-style ECDSA P-256 (DER, over the image digest), signatures required
     sim_reset();
-    sim_port.require_signature = true;
+    sim_trust.require_signature = true;
     put_mcuboot_ecdsa(SLY_SLOT_A, 0);
     CHECK(sim_power_on() == SIM_BOOTED && sim.booted_slot == SLY_SLOT_A, "MCUboot + ECDSA_SIG TLV boots with signatures required");
     sim_reset();
-    sim_port.require_signature = true;
+    sim_trust.require_signature = true;
     put_mcuboot_ecdsa(SLY_SLOT_A, 1);
     o = sim_power_on();
     CHECK(o != SIM_BOOTED, "MCUboot + a damaged ECDSA signature: refused");
-    sim_port.require_signature = false;
+    sim_trust.require_signature = false;
 #endif
 #endif
 

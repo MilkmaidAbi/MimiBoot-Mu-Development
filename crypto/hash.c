@@ -2,7 +2,7 @@
  * MimiBoot - CRC-32 (IEEE, zlib-compatible) and SHA-256 (FIPS 180-4)
  *
  * Software versions: ports with a hash engine plug it in via
- * sly_port_t.hash_flash; these are the fallback and the reference.
+ * sly_flash_t.hash; these are the fallback and the reference.
  */
 #include "sly/kernel.h"
 #include <string.h>

@@ -211,7 +211,7 @@ static bool parse_req(const uint8_t* b, uint32_t n, req_t* q) {
 static const char b64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 typedef struct {
-    const sly_port_t* p;
+    const sly_platform_t* p;
     char line[124];             /* a multiple of 4: every line decodes on its own */
     int n;
     bool first;
@@ -221,9 +221,9 @@ typedef struct {
 
 static void tx_flush(tx_t* t) {
     if (!t->n) return;
-    t->p->write(t->first ? "\x06\x09" : "\x04\x14", 2);
-    t->p->write(t->line, (size_t)t->n);
-    t->p->write("\n", 1);
+    t->p->console->write(t->first ? "\x06\x09" : "\x04\x14", 2);
+    t->p->console->write(t->line, (size_t)t->n);
+    t->p->console->write("\n", 1);
     t->first = false;
     t->n = 0;
 }
@@ -238,7 +238,7 @@ static void tx_byte(tx_t* t, uint8_t b) {
     if (t->tn == 3) { tx_quad(t, 3); t->tn = 0; }
 }
 
-static void send_reply(const sly_port_t* p, const uint8_t req[8]) {
+static void send_reply(const sly_platform_t* p, const uint8_t req[8]) {
     uint32_t body = rsp_n - 8;
     rsp[0] = (uint8_t)((req[0] & ~7u) | ((req[0] & 7u) + 1u));    // read -> read rsp, write -> write rsp; version kept
     rsp[1] = 0;
@@ -294,7 +294,7 @@ static void version_str(uint32_t v, char* out) {
     *o = 0;
 }
 
-static void image_list(const sly_port_t* p, const sly_bcl_t* log) {
+static void image_list(const sly_platform_t* p, const sly_bcl_t* log) {
     static sly_slot_info_t in;
     int n = 0;
     for (int i = 0; i < p->layout->n_slots; i++)
@@ -328,7 +328,7 @@ static void image_list(const sly_port_t* p, const sly_bcl_t* log) {
 }
 
 // The A/B slot an update goes to: the one that isn't active
-static int update_slot(const sly_port_t* p, const sly_bcl_t* log) {
+static int update_slot(const sly_platform_t* p, const sly_bcl_t* log) {
     int ab[2] = { -1, -1 }, n = 0;
     for (int i = 0; i < p->layout->n_slots && n < 2; i++)
         if (sly_slot_role(p, i) == SLY_ROLE_AB) ab[n++] = i;
@@ -336,10 +336,10 @@ static int update_slot(const sly_port_t* p, const sly_bcl_t* log) {
     return log->cur.active == ab[0] ? ab[1] : ab[0];
 }
 
-static bool slot_ok_for_writes(const sly_port_t* p, int slot) {
+static bool slot_ok_for_writes(const sly_platform_t* p, int slot) {
     if (slot < 0 || slot >= p->layout->n_slots) return false;
     if (sly_slot_role(p, slot) == SLY_ROLE_GOLDEN) return false;            // no "force" in mcumgr
-    if (p->stage1_slot && p->stage1_slot() == slot) return false;         // the bootloader running now
+    if (p->boot->stage1_slot && p->boot->stage1_slot() == slot) return false;         // the bootloader running now
     return true;
 }
 
@@ -362,7 +362,7 @@ static struct {
 static const uint8_t zero_nonce[16];
 
 // Program one whole page of the image at image offset `at` (>= PAGE)
-static int write_page(const sly_port_t* p, uint32_t at) {
+static int write_page(const sly_platform_t* p, uint32_t at) {
     if (up.mimg) {
         if (at < SLY_IMG_PAYLOAD_OFF) return SLY_OK;      // the rest of the header sector: blank
         if (up.enc) {                                   // only the image's bytes: the tail stays 0xFF
@@ -371,11 +371,11 @@ static int write_page(const sly_port_t* p, uint32_t at) {
         }
         return sly_sink_slot_data(&up.sink, at - SLY_IMG_PAYLOAD_OFF, up.page, PAGE);
     }
-    return p->flash_program(p->layout->slot[up.slot].offset + at, up.page, PAGE);
+    return sly_flash_program(p, p->layout->slot[up.slot].offset + at, up.page, PAGE);
 }
 
 // The first page is complete: what kind of image, checks, erase. 0 or an image-group error.
-static int begin(const sly_port_t* p) {
+static int begin(const sly_platform_t* p) {
     const sly_slot_def_t* d = &p->layout->slot[up.slot];
     uint32_t magic;
     memcpy(&magic, up.head, 4);
@@ -387,7 +387,7 @@ static int begin(const sly_port_t* p) {
         up.mimg = true;
         up.enc = (h.flags & SLY_IMG_F_ENCRYPTED) != 0;
         up.lms = CONFIG_LMS && (h.flags & SLY_IMG_F_LMS) != 0;
-        if (up.enc && (!CONFIG_ENCRYPTED_IMAGES || !p->enc_key)) return IE_BAD_HEADER;   // no key here to open it
+        if (up.enc && (!CONFIG_ENCRYPTED_IMAGES || !p->trust->enc_key)) return IE_BAD_HEADER;   // no key here to open it
         if (up.lms && !CONFIG_LMS) return IE_BAD_HEADER;
         up.sink.p = p;
         up.sink.slot = up.slot;
@@ -414,7 +414,7 @@ static int begin(const sly_port_t* p) {
 }
 
 // Everything is in flash but the first page: check it all, then write that page.
-static int finish(const sly_port_t* p) {
+static int finish(const sly_platform_t* p) {
     const sly_slot_def_t* d = &p->layout->slot[up.slot];
     if (up.has_sha) {                                   // the whole file, as the client hashed it
         uint8_t got[32];
@@ -426,12 +426,12 @@ static int finish(const sly_port_t* p) {
         return rc == SLY_OK ? 0 : rc == SLY_E_IO ? IE_FLASH_WRITE : IE_INVALID_HASH;
     }
     // MCUboot: the header goes in, then the image must check out as a whole (hash, signature)
-    if (p->flash_program(d->offset, up.head, PAGE) != SLY_OK) return IE_FLASH_WRITE;
+    if (sly_flash_program(p, d->offset, up.head, PAGE) != SLY_OK) return IE_FLASH_WRITE;
     static sly_slot_info_t in;
     bool ok = sly_image_read_header(p, up.slot, &in) == SLY_OK && in.fmt == SLY_FMT_MCUBOOT &&
               sly_image_check_sig(p, &in) == SLY_OK && sly_image_verify(p, up.slot, &in) == SLY_OK;
     if (!ok) {
-        p->flash_erase(d->offset, p->layout->sector_size);     // back to empty
+        sly_flash_erase(p, d->offset, p->layout->sector_size);     // back to empty
         return IE_INVALID_HASH;
     }
     return 0;
@@ -440,11 +440,11 @@ static int finish(const sly_port_t* p) {
 // A MimiBoot image's header sector is all in: open an encrypted image's envelope,
 // check an LMS signature (a wrong one is refused before anything is erased), erase,
 // put the LMS signature into the slot's header sector.
-static int payload_start(const sly_port_t* p) {
+static int payload_start(const sly_platform_t* p) {
     size_t at, n;
     if (up.enc) {
         if (sly_tlv_find(up.tlv, sizeof(up.tlv), SLY_ENC_TLV_X25519, &at, &n) != SLY_OK) return IE_BAD_HEADER;
-        if (sly_enc_unwrap(&sly_upload_key, up.tlv + at - 4, n + 4, p->enc_key) != SLY_OK) return IE_BAD_HEADER;
+        if (sly_enc_unwrap(&sly_upload_key, up.tlv + at - 4, n + 4, p->trust->enc_key) != SLY_OK) return IE_BAD_HEADER;
     }
     if (up.lms) {
         if (sly_tlv_find(up.tlv, sizeof(up.tlv), SLY_TLV_LMS_SIG, &at, &n) != SLY_OK || n > sizeof(sly_upload_sig.buf))
@@ -458,7 +458,7 @@ static int payload_start(const sly_port_t* p) {
 }
 
 // Feed image bytes at image offset `at`
-static int feed(const sly_port_t* p, uint32_t at, const uint8_t* data, uint32_t n) {
+static int feed(const sly_platform_t* p, uint32_t at, const uint8_t* data, uint32_t n) {
     while (n) {
         if (at < PAGE) {                                // the first page: held back
             uint32_t k = PAGE - at < n ? PAGE - at : n;
@@ -499,7 +499,7 @@ static int feed(const sly_port_t* p, uint32_t at, const uint8_t* data, uint32_t 
     return 0;
 }
 
-static int image_upload(const sly_port_t* p, const sly_bcl_t* log, const req_t* q, int* mgmt) {
+static int image_upload(const sly_platform_t* p, const sly_bcl_t* log, const req_t* q, int* mgmt) {
     *mgmt = E_INVAL;
     if (!q->has_off || !q->has_data) return IE_INVALID_OFFSET;
     if (q->off == 0) {                                  // (re)start
@@ -545,7 +545,7 @@ static int image_upload(const sly_port_t* p, const sly_bcl_t* log, const req_t* 
 }
 
 // test (confirm false): boot it next as a trial; confirm: it is good
-static int image_state(const sly_port_t* p, sly_bcl_t* log, const req_t* q, int* mgmt) {
+static int image_state(const sly_platform_t* p, sly_bcl_t* log, const req_t* q, int* mgmt) {
     *mgmt = E_INVAL;
     if (!q->has_hash) return q->has_confirm && q->confirm ? 0 : IE_INVALID_HASH;   // "confirm what runs": nothing does
     if (q->hash_n != 32) return IE_INVALID_HASH;
@@ -576,7 +576,7 @@ static int image_state(const sly_port_t* p, sly_bcl_t* log, const req_t* q, int*
     return IE_INVALID_HASH;
 }
 
-static int image_erase(const sly_port_t* p, const sly_bcl_t* log, const req_t* q, int* mgmt) {
+static int image_erase(const sly_platform_t* p, const sly_bcl_t* log, const req_t* q, int* mgmt) {
     *mgmt = E_INVAL;
     int slot = q->has_slot ? (int)q->slot : update_slot(p, log);
     bool active_good = slot == log->cur.active && log->cur.slot[slot].state == SLY_ST_GOOD;
@@ -591,7 +591,7 @@ static int image_erase(const sly_port_t* p, const sly_bcl_t* log, const req_t* q
 /* ---- dispatch ------------------------------------------------------------------- */
 static bool reset_after;
 
-static void handle(const sly_port_t* p, sly_bcl_t* log, bool locked, const uint8_t* m, uint32_t n) {
+static void handle(const sly_platform_t* p, sly_bcl_t* log, bool locked, const uint8_t* m, uint32_t n) {
     if (n < 8) return;
     unsigned op = m[0] & 7u, version = (m[0] >> 3) & 3u;
     uint32_t len = (uint32_t)m[2] << 8 | m[3];
@@ -658,11 +658,11 @@ static void handle(const sly_port_t* p, sly_bcl_t* log, bool locked, const uint8
     send_reply(p, m);
     if (reset_after) {
         reset_after = false;
-        if (p->time_ms) {                               // let the reply leave the UART
-            uint32_t t0 = p->time_ms();
-            while (p->time_ms() - t0 < 50) {}
+        if (p->sys->time_ms) {                               // let the reply leave the UART
+            uint32_t t0 = p->sys->time_ms();
+            while (p->sys->time_ms() - t0 < 50) {}
         }
-        if (p->reboot) p->reboot();
+        if (p->sys->reboot) p->sys->reboot();
     }
 }
 
@@ -681,13 +681,13 @@ static int b64_val(int c) {
     return -1;
 }
 
-void sly_smp_frame(const sly_port_t* p, sly_bcl_t* log, bool locked, bool first) {
+void sly_smp_frame(const sly_platform_t* p, sly_bcl_t* log, bool locked, bool first) {
     if (first) { pkt_n = 0; pkt_open = true; }
     bool bad = !pkt_open;                               // a continuation with no start: read past it
     uint32_t acc = 0;
     int bits = 0;
     for (int guard = 0; guard < 4096; guard++) {
-        int c = p->getc ? p->getc(200) : -1;
+        int c = p->console->getc ? p->console->getc(200) : -1;
         if (c < 0) { pkt_open = false; return; }        // the line stopped: drop the packet
         if (c == '\n') break;
         if (c == '\r') continue;

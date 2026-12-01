@@ -13,17 +13,17 @@ _Static_assert(sizeof(sly_handoff_t) == SLY_HANDOFF_V2_SIZE && offsetof(sly_hand
                "handoff layout moved");
 _Static_assert(sizeof(sly_mailbox_t) <= SLY_HANDOFF_V2_SIZE && sizeof(sly_end_t) == 64, "mailbox doesn't fit the buffer");
 
-const char* sly_slot_name(const sly_port_t* p, int slot) {
+const char* sly_slot_name(const sly_platform_t* p, int slot) {
     if (slot == SLY_SLOT_AB) return "ab";
     if (slot < 0 || slot >= p->layout->n_slots) return "-";
     return p->layout->slot[slot].name;
 }
 
-int sly_slot_role(const sly_port_t* p, int slot) {
+int sly_slot_role(const sly_platform_t* p, int slot) {
     return slot >= 0 && slot < p->layout->n_slots ? p->layout->slot[slot].role : SLY_ROLE_NONE;
 }
 
-int sly_slot_parse(const sly_port_t* p, const char* s) {
+int sly_slot_parse(const sly_platform_t* p, const char* s) {
     if (!s || !*s) return -1;
     for (int i = 0; i < p->layout->n_slots; i++) {
         const char* n = p->layout->slot[i].name;
@@ -41,7 +41,7 @@ void sly_image_seal(sly_image_hdr_t* h) {
 }
 
 // Structural checks only (no hash, no signature): `room` is the slot size
-int sly_image_check_header(const sly_port_t* p, const sly_image_hdr_t* h, uint32_t room) {
+int sly_image_check_header(const sly_platform_t* p, const sly_image_hdr_t* h, uint32_t room) {
     if (h->magic != SLY_IMG_MAGIC) return SLY_E_CORRUPT;
     if (h->hdr_version != SLY_IMG_HDR_VERSION || h->hdr_size != SLY_IMG_HDR_SIZE) return SLY_E_CORRUPT;
     if (sly_crc32(0, h, offsetof(sly_image_hdr_t, hdr_crc)) != h->hdr_crc) return SLY_E_CORRUPT;
@@ -52,12 +52,12 @@ int sly_image_check_header(const sly_port_t* p, const sly_image_hdr_t* h, uint32
 
 // Which format does the slot hold? MIMG first, then MCUboot, then a bare
 // vector table (the magics of the first two can never pass as a stack pointer).
-int sly_image_read_header(const sly_port_t* p, int slot, sly_slot_info_t* out) {
+int sly_image_read_header(const sly_platform_t* p, int slot, sly_slot_info_t* out) {
     memset(out, 0, sizeof(*out));
     if (slot < 0 || slot >= p->layout->n_slots) return SLY_E_BADARG;
     const sly_slot_def_t* r = &p->layout->slot[slot];
 #if CONFIG_IMG_NATIVE
-    if (p->flash_read(r->offset, &out->hdr, sizeof(out->hdr)) != SLY_OK) return SLY_E_IO;
+    if (sly_flash_read(p, r->offset, &out->hdr, sizeof(out->hdr)) != SLY_OK) return SLY_E_IO;
     if (sly_image_check_header(p, &out->hdr, r->size) == SLY_OK) {
         out->header_ok = true;
         out->fmt = SLY_FMT_NATIVE;
@@ -83,14 +83,14 @@ int sly_image_read_header(const sly_port_t* p, int slot, sly_slot_info_t* out) {
     return SLY_E_CORRUPT;
 }
 
-static int hash_flash(const sly_port_t* p, uint32_t off, uint32_t len, uint8_t out[32]) {
-    if (p->hash_flash && p->hash_flash(off, len, out) == SLY_OK) return SLY_OK;
+static int hash_flash(const sly_platform_t* p, uint32_t off, uint32_t len, uint8_t out[32]) {
+    if (p->flash->hash && p->flash->hash(p->flash, off, len, out) == SLY_OK) return SLY_OK;
     sly_sha256_t s;
     uint8_t buf[256];
     sly_sha256_init(&s);
     for (uint32_t done = 0; done < len;) {
         uint32_t n = len - done < sizeof(buf) ? len - done : (uint32_t)sizeof(buf);
-        if (p->flash_read(off + done, buf, n) != SLY_OK) return SLY_E_IO;
+        if (sly_flash_read(p, off + done, buf, n) != SLY_OK) return SLY_E_IO;
         sly_sha256_update(&s, buf, n);
         done += n;
     }
@@ -105,7 +105,7 @@ volatile uint8_t sly_checking_slot = SLY_SLOT_NONE;
 // slot refuses a stage 1 (the flag is in the signed bytes, so it can't be
 // stripped). Stage 0 and uploads both ask this; "not the copy that is
 // running" is the upload's own rule (sly_sink_slot_begin).
-int sly_stage1_accepts(const sly_port_t* p, int slot, const sly_image_hdr_t* h) {
+int sly_stage1_accepts(const sly_platform_t* p, int slot, const sly_image_hdr_t* h) {
     if (slot < 0 || slot >= p->layout->n_slots) return SLY_E_BADARG;
     bool s1 = (h->flags & SLY_IMG_F_STAGE1) != 0;
     if (sly_slot_role(p, slot) != SLY_ROLE_STAGE1) return s1 ? SLY_E_REFUSED : SLY_OK;
@@ -118,21 +118,23 @@ int sly_stage1_accepts(const sly_port_t* p, int slot, const sly_image_hdr_t* h) 
 // The header's `entry` is only a claim: the payload's own reset vector must
 // point into it where it says it is linked. A build for the other copy (or
 // anything else) fails here, before stage 0 jumps into it.
-int sly_stage1_vectors_ok(const sly_port_t* p, int slot, const sly_image_hdr_t* h) {
+int sly_stage1_vectors_ok(const sly_platform_t* p, int slot, const sly_image_hdr_t* h) {
     uint32_t v[2];
-    if (h->payload_size < 8 || p->flash_read(p->layout->slot[slot].offset + h->payload_offset, v, sizeof(v)) != SLY_OK)
+    if (h->payload_size < 8 || sly_flash_read(p, p->layout->slot[slot].offset + h->payload_offset, v, sizeof(v)) != SLY_OK)
         return SLY_E_IO;
-    uint32_t lo = p->flash_base + h->entry, pc = v[1] & ~1u;
+    uint32_t lo = p->flash->xip_base + h->entry, pc = v[1] & ~1u;
     return pc >= lo && pc - lo < h->payload_size ? SLY_OK : SLY_E_REFUSED;
 }
 
 // A stage 1's signature, against the stage-1 keys only: a leaked app key must
 // not be enough to replace the bootloader.
-int sly_stage1_check_sig(const sly_port_t* p, sly_slot_info_t* info) {
-    sly_port_t q = *p;
-    q.keys = p->stage1_keys;
-    q.p256_keys = p->stage1_p256_keys;
-    q.lms_keys = p->stage1_lms_keys;
+int sly_stage1_check_sig(const sly_platform_t* p, sly_slot_info_t* info) {
+    sly_trust_t t = *p->trust;
+    t.keys = p->trust->stage1_keys;
+    t.p256_keys = p->trust->stage1_p256_keys;
+    t.lms_keys = p->trust->stage1_lms_keys;
+    sly_platform_t q = *p;
+    q.trust = &t;
     return sly_image_check_sig(&q, info);
 }
 
@@ -144,7 +146,7 @@ uint32_t sly_ct_diff(const void* a, const void* b, size_t n) {
     return d;
 }
 
-int sly_image_verify(const sly_port_t* p, int slot, sly_slot_info_t* info) {
+int sly_image_verify(const sly_platform_t* p, int slot, sly_slot_info_t* info) {
     if (!info->header_ok) return SLY_E_CORRUPT;
     if (info->hash_state) return info->hash_state > 0 ? SLY_OK : SLY_E_CORRUPT;
     if (info->fmt == SLY_FMT_RAW) {              // nothing to check against: bootable as it is
@@ -175,14 +177,14 @@ static uint32_t key_id_of(const uint8_t* key) {
 
 // Revocation counts only on a board built to take it (REVOKE_KEYS): elsewhere
 // an entry in the store (an app can write one on chips that can't lock it) means nothing.
-bool sly_key_revoked(const sly_port_t* p, uint32_t key_id) {
-    return CONFIG_REVOKE && p->revoke_keys && p->revoke_keys->count && p->floor &&
+bool sly_key_revoked(const sly_platform_t* p, uint32_t key_id) {
+    return CONFIG_REVOKE && p->trust->revoke_keys && p->trust->revoke_keys->count && p->store &&
            sly_store_count(p, SLY_STORE_KEY_REVOKED, key_id) > 0;
 }
 
 #if CONFIG_SIGNATURES && CONFIG_REVOKE
 // Keys in one family (image keys, or stage-1 keys) still trusted, leaving `except` out
-static int usable(const sly_port_t* p, const sly_keyring_t* ed, const sly_keyring_p256_t* ec, const sly_keyring_lms_t* lms,
+static int usable(const sly_platform_t* p, const sly_keyring_t* ed, const sly_keyring_p256_t* ec, const sly_keyring_lms_t* lms,
                   uint32_t except, bool* has) {
     int n = 0;
     for (int k = 0; CONFIG_LMS && lms && k < lms->count; k++) {
@@ -204,12 +206,12 @@ static int usable(const sly_port_t* p, const sly_keyring_t* ed, const sly_keyrin
 }
 #endif
 
-int sly_key_revoke(const sly_port_t* p, uint32_t key_id, const uint8_t sig[64]) {
+int sly_key_revoke(const sly_platform_t* p, uint32_t key_id, const uint8_t sig[64]) {
 #if CONFIG_SIGNATURES && CONFIG_REVOKE
-    if (!p->revoke_keys || !p->revoke_keys->count || !p->floor) return SLY_E_UNSUPP;
+    if (!p->trust->revoke_keys || !p->trust->revoke_keys->count || !p->store) return SLY_E_UNSUPP;
     bool in_image = false, in_s1 = false;
-    int left_image = usable(p, p->keys, p->p256_keys, p->lms_keys, key_id, &in_image);
-    int left_s1 = usable(p, p->stage1_keys, p->stage1_p256_keys, p->stage1_lms_keys, key_id, &in_s1);
+    int left_image = usable(p, p->trust->keys, p->trust->p256_keys, p->trust->lms_keys, key_id, &in_image);
+    int left_s1 = usable(p, p->trust->stage1_keys, p->trust->stage1_p256_keys, p->trust->stage1_lms_keys, key_id, &in_s1);
     if (!in_image && !in_s1) return SLY_E_BADARG;                    // not a key this board trusts
     if ((in_image && !left_image) || (in_s1 && !left_s1)) return SLY_E_REFUSED;     // the last one: nothing could be signed again
     if (sly_key_revoked(p, key_id)) return SLY_OK;
@@ -219,8 +221,8 @@ int sly_key_revoke(const sly_port_t* p, uint32_t key_id, const uint8_t sig[64]) 
     memset(msg + sizeof(domain), 0, 16);
     for (int i = 0; i < 16 && p->target[i]; i++) msg[sizeof(domain) + i] = (uint8_t)p->target[i];
     for (int i = 0; i < 4; i++) msg[sizeof(domain) + 16 + i] = (uint8_t)(key_id >> (8 * i));
-    for (int k = 0; k < p->revoke_keys->count; k++)
-        if (sly_ed25519_verify(sig, msg, sizeof(msg), p->revoke_keys->keys[k]))
+    for (int k = 0; k < p->trust->revoke_keys->count; k++)
+        if (sly_ed25519_verify(sig, msg, sizeof(msg), p->trust->revoke_keys->keys[k]))
             return sly_store_append(p, SLY_STORE_KEY_REVOKED, key_id);
     return SLY_E_SIGNATURE;
 #else
@@ -248,19 +250,19 @@ int sly_tlv_find(const uint8_t* area, size_t n, uint8_t type, size_t* at, size_t
 }
 
 #if CONFIG_LMS
-typedef struct { const sly_port_t* p; uint32_t base, len; } flash_sig_t;
+typedef struct { const sly_platform_t* p; uint32_t base, len; } flash_sig_t;
 static int read_flash_sig(void* ctx, uint32_t off, void* buf, size_t n) {
     const flash_sig_t* f = ctx;
     if (off > f->len || n > f->len - off) return SLY_E_CORRUPT;
-    return f->p->flash_read(f->base + off, buf, n);
+    return sly_flash_read(f->p, f->base + off, buf, n);
 }
 
 // The LMS signature of an image in a slot: walk the header sector's TLV list in flash
-static int lms_in_flash(const sly_port_t* p, uint32_t tlv, flash_sig_t* out) {
+static int lms_in_flash(const sly_platform_t* p, uint32_t tlv, flash_sig_t* out) {
     uint32_t at = 0;
     while (at + 4 <= SLY_TLV_AREA) {
         uint8_t h[4];
-        if (p->flash_read(tlv + at, h, 4) != SLY_OK) return SLY_E_IO;
+        if (sly_flash_read(p, tlv + at, h, 4) != SLY_OK) return SLY_E_IO;
         if (h[0] == 0xFF) break;
         uint32_t l = (uint32_t)h[2] | (uint32_t)h[3] << 8;
         if (h[1] != 0 || l > SLY_TLV_AREA - at - 4) return SLY_E_CORRUPT;
@@ -270,11 +272,11 @@ static int lms_in_flash(const sly_port_t* p, uint32_t tlv, flash_sig_t* out) {
     return SLY_E_BADARG;
 }
 
-static int lms_check(const sly_port_t* p, sly_slot_info_t* info) {
+static int lms_check(const sly_platform_t* p, sly_slot_info_t* info) {
     const sly_image_hdr_t* h = &info->hdr;
-    const sly_keyring_lms_t* ring = p->lms_keys;
+    const sly_keyring_lms_t* ring = p->trust->lms_keys;
     if (!ring || !ring->count) {
-        if (p->require_signature) return SLY_E_SIGNATURE;
+        if (p->trust->require_signature) return SLY_E_SIGNATURE;
         info->sig_state = 1;
         info->proof_sig = SLY_PROOF_UNSIGNED;    // nothing to check it against: counts as unsigned
         return SLY_OK;
@@ -313,12 +315,12 @@ static int lms_check(const sly_port_t* p, sly_slot_info_t* info) {
 // signature is over the image's 32-byte SHA-256 digest (imgtool's default,
 // non-pure mode) and any key of the right kind may match; sly_image_verify then
 // makes sure the digest is the real one.
-int sly_image_check_sig(const sly_port_t* p, sly_slot_info_t* info) {
+int sly_image_check_sig(const sly_platform_t* p, sly_slot_info_t* info) {
     if (info->sig_state) return info->sig_state > 0 ? SLY_OK : SLY_E_SIGNATURE;
     const sly_image_hdr_t* h = &info->hdr;
     info->sig_state = -1;
     if (!(h->flags & SLY_IMG_F_SIGNED)) {
-        if (!p->require_signature) { info->sig_state = 1; info->proof_sig = SLY_PROOF_UNSIGNED; }
+        if (!p->trust->require_signature) { info->sig_state = 1; info->proof_sig = SLY_PROOF_UNSIGNED; }
         return info->sig_state > 0 ? SLY_OK : SLY_E_SIGNATURE;
     }
     if (h->flags & SLY_IMG_F_LMS) {
@@ -326,15 +328,15 @@ int sly_image_check_sig(const sly_port_t* p, sly_slot_info_t* info) {
         return lms_check(p, info);
 #else
         // built without LMS: like any signature this build can't check, it counts as unsigned
-        if (!p->require_signature) { info->sig_state = 1; info->proof_sig = SLY_PROOF_UNSIGNED; }
+        if (!p->trust->require_signature) { info->sig_state = 1; info->proof_sig = SLY_PROOF_UNSIGNED; }
         return info->sig_state > 0 ? SLY_OK : SLY_E_SIGNATURE;
 #endif
     }
 #if CONFIG_SIGNATURES
     bool ecdsa = (h->flags & SLY_IMG_F_ECDSA) != 0;
-    bool have_keys = ecdsa ? (CONFIG_ECDSA && p->p256_keys && p->p256_keys->count) : (p->keys && p->keys->count);
+    bool have_keys = ecdsa ? (CONFIG_ECDSA && p->trust->p256_keys && p->trust->p256_keys->count) : (p->trust->keys && p->trust->keys->count);
     if (!have_keys) {
-        if (p->require_signature) return SLY_E_SIGNATURE;
+        if (p->trust->require_signature) return SLY_E_SIGNATURE;
         info->sig_state = 1;
         info->proof_sig = SLY_PROOF_UNSIGNED;      // nothing to check it against: counts as unsigned
         return SLY_OK;
@@ -350,8 +352,8 @@ int sly_image_check_sig(const sly_port_t* p, sly_slot_info_t* info) {
             sly_sha256_update(&s, h, SLY_IMG_SIGNED_BYTES);
             sly_sha256_final(&s, digest);
         }
-        for (int k = 0; k < p->p256_keys->count; k++) {
-            const uint8_t* key = p->p256_keys->keys[k];
+        for (int k = 0; k < p->trust->p256_keys->count; k++) {
+            const uint8_t* key = p->trust->p256_keys->keys[k];
             if (info->fmt != SLY_FMT_MCUBOOT && key_id_of(key) != h->key_id) continue;
             if (sly_key_revoked(p, key_id_of(key))) continue;
             if (sly_ecdsa_p256_verify(h->signature, digest, key)) {
@@ -363,8 +365,8 @@ int sly_image_check_sig(const sly_port_t* p, sly_slot_info_t* info) {
 #endif
         return SLY_E_SIGNATURE;
     }
-    for (int k = 0; k < p->keys->count; k++) {
-        const uint8_t* key = p->keys->keys[k];
+    for (int k = 0; k < p->trust->keys->count; k++) {
+        const uint8_t* key = p->trust->keys->keys[k];
         if (sly_key_revoked(p, key_id_of(key))) continue;
         bool ok;
         if (info->fmt == SLY_FMT_MCUBOOT) {
@@ -378,7 +380,7 @@ int sly_image_check_sig(const sly_port_t* p, sly_slot_info_t* info) {
     return SLY_E_SIGNATURE;
 #else
     // Built without signature support: a signed image counts as unsigned.
-    if (!p->require_signature) { info->sig_state = 1; info->proof_sig = SLY_PROOF_UNSIGNED; }
+    if (!p->trust->require_signature) { info->sig_state = 1; info->proof_sig = SLY_PROOF_UNSIGNED; }
     return info->sig_state > 0 ? SLY_OK : SLY_E_SIGNATURE;
 #endif
 }
@@ -389,7 +391,7 @@ int sly_image_check_sig(const sly_port_t* p, sly_slot_info_t* info) {
 // header lands leaves an empty slot, never one that claims a payload.
 // ---------------------------------------------------------------------------
 
-int sly_slot_erase(const sly_port_t* p, int slot, uint32_t bytes) {
+int sly_slot_erase(const sly_platform_t* p, int slot, uint32_t bytes) {
     if (slot < 0 || slot >= p->layout->n_slots) return SLY_E_BADARG;
     const sly_slot_def_t* r = &p->layout->slot[slot];
     uint32_t ss = p->layout->sector_size;
@@ -399,17 +401,17 @@ int sly_slot_erase(const sly_port_t* p, int slot, uint32_t bytes) {
     // A slot needn't be a multiple of sector_size (1 KB STM32 pages: a 38 KB slot),
     // but it always ends on a real erase boundary: erase up to there.
     if (len > r->size) len = r->size;
-    int rc = p->flash_erase(r->offset, ss);
-    if (rc == SLY_OK && len > ss) rc = p->flash_erase(r->offset + ss, len - ss);
+    int rc = sly_flash_erase(p, r->offset, ss);
+    if (rc == SLY_OK && len > ss) rc = sly_flash_erase(p, r->offset + ss, len - ss);
 #if CONFIG_IMG_MCUBOOT
     // an MCUboot trailer left at the end of the slot by an earlier image would
     // confirm the next one before it ever ran (sly_mcuboot_confirmed)
-    if (rc == SLY_OK && len < r->size) rc = p->flash_erase(r->offset + r->size - ss, ss);
+    if (rc == SLY_OK && len < r->size) rc = sly_flash_erase(p, r->offset + r->size - ss, ss);
 #endif
     return rc;
 }
 
-int sly_slot_write(const sly_port_t* p, int slot, uint32_t payload_off, const void* data, size_t len) {
+int sly_slot_write(const sly_platform_t* p, int slot, uint32_t payload_off, const void* data, size_t len) {
     if (slot < 0 || slot >= p->layout->n_slots) return SLY_E_BADARG;
     const sly_slot_def_t* r = &p->layout->slot[slot];
     uint32_t page = p->layout->page_size;
@@ -423,7 +425,7 @@ int sly_slot_write(const sly_port_t* p, int slot, uint32_t payload_off, const vo
         uint32_t n = page - at < len ? page - at : (uint32_t)len;
         memset(buf, 0xFF, page);                        // 0xFF programs nothing
         memcpy(buf + at, src, n);
-        int rc = p->flash_program(r->offset + start - at, buf, page);
+        int rc = sly_flash_program(p, r->offset + start - at, buf, page);
         if (rc != SLY_OK) return rc;
         start += n; src += n; len -= n;
     }
@@ -432,7 +434,7 @@ int sly_slot_write(const sly_port_t* p, int slot, uint32_t payload_off, const vo
 
 // An LMS signature into the (erased) header sector's TLV list: TLV head + signature,
 // page by page, each page programmed once (write-once flash units), the rest 0xFF.
-int sly_slot_write_lms(const sly_port_t* p, int slot, const uint8_t* sig, size_t len) {
+int sly_slot_write_lms(const sly_platform_t* p, int slot, const uint8_t* sig, size_t len) {
     if (slot < 0 || slot >= p->layout->n_slots || len > SLY_TLV_AREA - 4) return SLY_E_BADARG;
     uint32_t page = p->layout->page_size;
     uint8_t buf[256];
@@ -443,15 +445,15 @@ int sly_slot_write_lms(const sly_port_t* p, int slot, const uint8_t* sig, size_t
             uint32_t k = at + i;
             buf[i] = k < 4 ? head[k] : k - 4 < len ? sig[k - 4] : 0xFF;
         }
-        int rc = p->flash_program(p->layout->slot[slot].offset + SLY_IMG_HDR_SIZE + at, buf, page);
+        int rc = sly_flash_program(p, p->layout->slot[slot].offset + SLY_IMG_HDR_SIZE + at, buf, page);
         if (rc != SLY_OK) return rc;
     }
     return SLY_OK;
 }
 
-int sly_slot_write_header(const sly_port_t* p, int slot, const sly_image_hdr_t* hdr) {
+int sly_slot_write_header(const sly_platform_t* p, int slot, const sly_image_hdr_t* hdr) {
     if (slot < 0 || slot >= p->layout->n_slots) return SLY_E_BADARG;
     uint8_t buf[256];
     memcpy(buf, hdr, sizeof(*hdr));
-    return p->flash_program(p->layout->slot[slot].offset, buf, sizeof(buf));
+    return sly_flash_program(p, p->layout->slot[slot].offset, buf, sizeof(buf));
 }

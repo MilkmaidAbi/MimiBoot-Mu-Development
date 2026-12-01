@@ -51,8 +51,8 @@ static void put_le32(uint8_t *b, uint32_t v) {
 }
 
 // Does a trusted key sign this config (version, length, SHA-256 of its text)?
-static bool cfg_sig_ok(const sly_port_t *p, uint32_t version, uint32_t len, const uint8_t digest[32], const uint8_t sig[64]) {
-    if (!p->keys || !p->keys->count)
+static bool cfg_sig_ok(const sly_platform_t *p, uint32_t version, uint32_t len, const uint8_t digest[32], const uint8_t sig[64]) {
+    if (!p->trust->keys || !p->trust->keys->count)
         return false;
     cfg_msg_t m;
     memset(&m, 0, sizeof m);
@@ -61,13 +61,13 @@ static bool cfg_sig_ok(const sly_port_t *p, uint32_t version, uint32_t len, cons
     put_le32(m.version, version);
     put_le32(m.len, len);
     memcpy(m.digest, digest, 32);
-    for (int k = 0; k < p->keys->count; k++)
-        if (sly_ed25519_verify(sig, &m, sizeof m, p->keys->keys[k]))
+    for (int k = 0; k < p->trust->keys->count; k++)
+        if (sly_ed25519_verify(sig, &m, sizeof m, p->trust->keys->keys[k]))
             return true;
     return false;
 }
 
-static uint32_t config_floor(const sly_port_t *p) {
+static uint32_t config_floor(const sly_platform_t *p) {
     uint32_t f[SLY_FLOOR_COUNT];
     sly_floor_get(p, f);
     return f[SLY_FLOOR_CONFIG];
@@ -88,7 +88,7 @@ static void add_entry(sly_config_t *c, const char *name, const char *title, int 
     e->slot = (uint8_t)slot;
 }
 
-void sly_config_builtin(const sly_port_t *p, sly_config_t *c) {
+void sly_config_builtin(const sly_platform_t *p, sly_config_t *c) {
     memset(c, 0, sizeof(*c));
     c->timeout_s = -1;
     add_entry(c, "os", "A/B (newest good image)", SLY_SLOT_AB);
@@ -132,26 +132,26 @@ int sly_config_find(const sly_config_t *c, const char *name) {
 #if !CONFIG_CFG_FILE
 /* No config in flash: the built-in entries (A/B, golden, each aux slot) are
  * the whole config. The cfg regions of the layout are left alone. */
-int sly_config_parse(const sly_port_t *p, const char *text, size_t len, sly_config_t *c, char *err, size_t cap) {
+int sly_config_parse(const sly_platform_t *p, const char *text, size_t len, sly_config_t *c, char *err, size_t cap) {
     (void)text; (void)len;
     if (err && cap) snprintf(err, cap, "config files are not built in");
     if (p && c) sly_config_builtin(p, c);
     return SLY_E_UNSUPP;
 }
-int sly_config_load(const sly_port_t *p, sly_config_t *c) { sly_config_builtin(p, c); return SLY_OK; }
-int sly_config_read_text(const sly_port_t *p, char *buf, size_t cap, uint32_t *seq) { (void)p; (void)buf; (void)cap; (void)seq; return SLY_E_UNSUPP; }
-int sly_config_save(const sly_port_t *p, const char *text, size_t len) { (void)p; (void)text; (void)len; return SLY_E_UNSUPP; }
-int sly_config_validate_save(const sly_port_t *p, const char *t, size_t len, char *err, size_t cap) {
+int sly_config_load(const sly_platform_t *p, sly_config_t *c) { sly_config_builtin(p, c); return SLY_OK; }
+int sly_config_read_text(const sly_platform_t *p, char *buf, size_t cap, uint32_t *seq) { (void)p; (void)buf; (void)cap; (void)seq; return SLY_E_UNSUPP; }
+int sly_config_save(const sly_platform_t *p, const char *text, size_t len) { (void)p; (void)text; (void)len; return SLY_E_UNSUPP; }
+int sly_config_validate_save(const sly_platform_t *p, const char *t, size_t len, char *err, size_t cap) {
     (void)p; (void)t; (void)len;
     if (err && cap) snprintf(err, cap, "config files are not built in");
     return SLY_E_UNSUPP;
 }
-int sly_config_set_default(const sly_port_t *p, const char *name) { (void)p; (void)name; return SLY_E_UNSUPP; }
-int sly_config_save_signed(const sly_port_t *p, const char *text, size_t len, uint32_t version, const uint8_t sig[64]) {
+int sly_config_set_default(const sly_platform_t *p, const char *name) { (void)p; (void)name; return SLY_E_UNSUPP; }
+int sly_config_save_signed(const sly_platform_t *p, const char *text, size_t len, uint32_t version, const uint8_t sig[64]) {
     (void)p; (void)text; (void)len; (void)version; (void)sig;
     return SLY_E_UNSUPP;
 }
-int sly_config_erase(const sly_port_t *p) { (void)p; return SLY_E_UNSUPP; }
+int sly_config_erase(const sly_platform_t *p) { (void)p; return SLY_E_UNSUPP; }
 #else
 
 static void note(int line, const char *what, char *err, size_t cap, int *errors) {
@@ -160,7 +160,7 @@ static void note(int line, const char *what, char *err, size_t cap, int *errors)
     (*errors)++;
 }
 
-static int parse_legacy(const sly_port_t *p, const char *text, size_t len, sly_config_t *c, char *err, size_t errcap) {
+static int parse_legacy(const sly_platform_t *p, const char *text, size_t len, sly_config_t *c, char *err, size_t errcap) {
     memset(c, 0, sizeof(*c));
     c->timeout_s = -1;
     if (err && errcap)
@@ -340,9 +340,9 @@ static int parse_legacy(const sly_port_t *p, const char *text, size_t len, sly_c
 // Storage
 // ---------------------------------------------------------------------------
 
-static bool read_copy(const sly_port_t *p, int i, cfg_hdr_t *h) {
+static bool read_copy(const sly_platform_t *p, int i, cfg_hdr_t *h) {
     const sly_region_t *r = &p->layout->cfg[i];
-    if (!r->size || p->flash_read(r->offset, h, sizeof(*h)) != SLY_OK)
+    if (!r->size || sly_flash_read(p, r->offset, h, sizeof(*h)) != SLY_OK)
         return false;
     if (h->magic != CFG_MAGIC || sly_crc32(0, h, offsetof(cfg_hdr_t, crc)) != h->crc)
         return false;
@@ -355,7 +355,7 @@ static bool read_copy(const sly_port_t *p, int i, cfg_hdr_t *h) {
     sly_sha256_init(&s);
     for (uint32_t done = 0; done < h->len;) {
         uint32_t n = h->len - done < sizeof(buf) ? h->len - done : (uint32_t)sizeof(buf);
-        if (p->flash_read(r->offset + CFG_HDR + done, buf, n) != SLY_OK)
+        if (sly_flash_read(p, r->offset + CFG_HDR + done, buf, n) != SLY_OK)
             return false;
         crc = sly_crc32(crc, buf, n);
         if (CONFIG_CFG_SIGNED) sly_sha256_update(&s, buf, n);
@@ -373,7 +373,7 @@ static bool read_copy(const sly_port_t *p, int i, cfg_hdr_t *h) {
     return true;
 }
 
-static int newest(const sly_port_t *p, cfg_hdr_t *h) {
+static int newest(const sly_platform_t *p, cfg_hdr_t *h) {
     cfg_hdr_t a, b;
     bool va = read_copy(p, 0, &a), vb = read_copy(p, 1, &b);
     if (va && vb) {
@@ -392,14 +392,14 @@ static int newest(const sly_port_t *p, cfg_hdr_t *h) {
     return -1;
 }
 
-int sly_config_read_text(const sly_port_t *p, char *buf, size_t cap, uint32_t *seq) {
+int sly_config_read_text(const sly_platform_t *p, char *buf, size_t cap, uint32_t *seq) {
     cfg_hdr_t h;
     int i = newest(p, &h);
     if (i < 0)
         return SLY_E_CORRUPT;
     if (h.len + 1 > cap)
         return SLY_E_NOSPACE;
-    if (p->flash_read(p->layout->cfg[i].offset + CFG_HDR, buf, h.len) != SLY_OK)
+    if (sly_flash_read(p, p->layout->cfg[i].offset + CFG_HDR, buf, h.len) != SLY_OK)
         return SLY_E_IO;
     buf[h.len] = 0;
     if (seq)
@@ -407,7 +407,7 @@ int sly_config_read_text(const sly_port_t *p, char *buf, size_t cap, uint32_t *s
     return (int)h.len;
 }
 
-int sly_config_load(const sly_port_t *p, sly_config_t *c) {
+int sly_config_load(const sly_platform_t *p, sly_config_t *c) {
     char *text = cfg_source;
     uint32_t seq = 0;
     int n = sly_config_read_text(p, text, sizeof(cfg_source), &seq);
@@ -424,7 +424,7 @@ int sly_config_load(const sly_port_t *p, sly_config_t *c) {
 }
 
 // Write the text, then the header that makes it count, into the older copy
-static int write_copy(const sly_port_t *p, const char *text, size_t len, uint32_t version, uint32_t flags,
+static int write_copy(const sly_platform_t *p, const char *text, size_t len, uint32_t version, uint32_t flags,
                       const uint8_t sig[64]) {
     if (len > SLY_CFG_MAX)
         return SLY_E_NOSPACE;
@@ -434,7 +434,7 @@ static int write_copy(const sly_port_t *p, const char *text, size_t len, uint32_
     const sly_region_t *r = &p->layout->cfg[to];
     if (!r->size || len > r->size - CFG_HDR)
         return SLY_E_NOSPACE;
-    int rc = p->flash_erase(r->offset, r->size);
+    int rc = sly_flash_erase(p, r->offset, r->size);
     if (rc != SLY_OK)
         return rc;
     // text first, page by page
@@ -446,7 +446,7 @@ static int write_copy(const sly_port_t *p, const char *text, size_t len, uint32_
         uint32_t n = len - done < page ? (uint32_t)(len - done) : page;
         memset(buf, 0xFF, page);
         memcpy(buf, text + done, n);
-        if ((rc = p->flash_program(r->offset + CFG_HDR + done, buf, page)) != SLY_OK)
+        if ((rc = sly_flash_program(p, r->offset + CFG_HDR + done, buf, page)) != SLY_OK)
             return rc;
     }
     // the header makes it real
@@ -461,16 +461,16 @@ static int write_copy(const sly_port_t *p, const char *text, size_t len, uint32_
     if (sig)
         memcpy(h.sig, sig, 64);
     h.crc = sly_crc32(0, &h, offsetof(cfg_hdr_t, crc));
-    return p->flash_program(r->offset, &h, sizeof(h));
+    return sly_flash_program(p, r->offset, &h, sizeof(h));
 }
 
-int sly_config_save(const sly_port_t *p, const char *text, size_t len) {
+int sly_config_save(const sly_platform_t *p, const char *text, size_t len) {
     if (CONFIG_CFG_SIGNED)
         return SLY_E_REFUSED;    // it wouldn't be used: only signed configs count in this build
     return write_copy(p, text, len, 0, 0, NULL);
 }
 
-int sly_config_save_signed(const sly_port_t *p, const char *text, size_t len, uint32_t version, const uint8_t sig[64]) {
+int sly_config_save_signed(const sly_platform_t *p, const char *text, size_t len, uint32_t version, const uint8_t sig[64]) {
     if (len > SLY_CFG_MAX)
         return SLY_E_NOSPACE;
     uint8_t digest[32];
@@ -485,15 +485,15 @@ int sly_config_save_signed(const sly_port_t *p, const char *text, size_t len, ui
     return write_copy(p, text, len, version, CFG_F_SIGNED, sig);
 }
 
-int sly_config_erase(const sly_port_t *p) {
+int sly_config_erase(const sly_platform_t *p) {
     int rc = SLY_OK;
     for (int i = 0; i < 2 && rc == SLY_OK; i++)
         if (p->layout->cfg[i].size)
-            rc = p->flash_erase(p->layout->cfg[i].offset, p->layout->cfg[i].size);
+            rc = sly_flash_erase(p, p->layout->cfg[i].offset, p->layout->cfg[i].size);
     return rc;
 }
 
-int sly_config_parse(const sly_port_t *p, const char *text, size_t len, sly_config_t *c, char *err, size_t cap) {
+int sly_config_parse(const sly_platform_t *p, const char *text, size_t len, sly_config_t *c, char *err, size_t cap) {
     if (!p || !text || !c || len > SLY_CFG_MAX)
         return SLY_E_BADARG;
     char *translated = cfg_translated;
@@ -505,7 +505,7 @@ int sly_config_parse(const sly_port_t *p, const char *text, size_t len, sly_conf
     }
     return parse_legacy(p, rc ? translated : text, rc ? strlen(translated) : len, c, err, cap);
 }
-int sly_config_validate_save(const sly_port_t *p, const char *t, size_t len, char *err, size_t cap) {
+int sly_config_validate_save(const sly_platform_t *p, const char *t, size_t len, char *err, size_t cap) {
     static sly_config_t c;
     int rc = sly_config_parse(p, t, len, &c, err, cap);
     if (rc || c.errors)
@@ -521,7 +521,7 @@ int sly_config_validate_save(const sly_port_t *p, const char *t, size_t len, cha
         }
     return sly_config_save(p, t, len);
 }
-int sly_config_set_default(const sly_port_t *p, const char *name) {
+int sly_config_set_default(const sly_platform_t *p, const char *name) {
     sly_config_t c;
     sly_config_load(p, &c);
     int index = sly_config_find(&c, name);

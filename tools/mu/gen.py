@@ -556,7 +556,7 @@ def mcu_outputs(cfg: Config, lay: Layout, out: Path, loader_ram: int | None = No
 
 VENDOR_FLASH = {"stm32": "drivers/flash/stm32-flash.c", "nrf": "drivers/flash/nrf-nvmc.c", "samd": "drivers/flash/samd-nvmctrl.c"}
 CLIENT_CORE = ["crypto/hash.c", "crypto/ed25519.c", "kernel/image.c", "state/bootlog.c", "state/config.c",
-               "kernel/control.c", "state/grub.c", "proto/recv.c", "crypto/enc.c", "crypto/lms.c", "kernel/formats.c", "state/store.c", "crypto/ecdsa.c", "client/sly_client.c", "client/sly_ctl.c",
+               "kernel/control.c", "state/grub.c", "proto/recv.c", "crypto/enc.c", "crypto/lms.c", "kernel/formats.c", "state/store.c", "crypto/ecdsa.c", "kernel/platform.c", "client/sly_client.c", "client/sly_ctl.c",
                "arch/arm/cortex-m/platform.c"]
 CHUNK = {"stm32": "8 bytes (L4/G0/G4 program 8 bytes once per erase)", "nrf": "4 bytes",
          "samd": "64 bytes on SAM D21 (a page is written once per erase), 16 on SAM D51 (ECC quad-words)"}

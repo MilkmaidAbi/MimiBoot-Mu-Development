@@ -115,17 +115,17 @@ static int scan(const sly_floor_store_t *s, uint32_t out[SLY_FLOOR_COUNT], uint3
     return SLY_OK;
 }
 
-int sly_floor_get(const sly_port_t *p, uint32_t out[SLY_FLOOR_COUNT]) {
+int sly_floor_get(const sly_platform_t *p, uint32_t out[SLY_FLOOR_COUNT]) {
     for (int i = 0; i < SLY_FLOOR_COUNT; i++)
         out[i] = 0;
-    if (!store_ok(p->floor))
+    if (!store_ok(p->store))
         return SLY_E_UNSUPP;
-    return scan(p->floor, out, NULL, NULL);
+    return scan(p->store, out, NULL, NULL);
 }
 
 // How many valid entries with this tag and value (two-stage: stage-1 boot attempts)
-int sly_store_count(const sly_port_t *p, int tag, uint32_t value) {
-    const sly_floor_store_t *s = p->floor;
+int sly_store_count(const sly_platform_t *p, int tag, uint32_t value) {
+    const sly_floor_store_t *s = p->store;
     if (!store_ok(s))
         return 0;
     uint32_t base, off, end, gen;
@@ -152,11 +152,11 @@ static int put(const sly_floor_store_t *s, uint32_t at, int tag, uint32_t value)
 
 #if COMPACT
 // The stage-1 copies installed now (their records are the ones stage 0 looks up)
-static int live_stage1(const sly_port_t *p, uint32_t ids[2]) {
+static int live_stage1(const sly_platform_t *p, uint32_t ids[2]) {
     int n = 0;
     for (int i = 0; i < p->layout->n_slots && n < 2; i++) {
         sly_image_hdr_t h;
-        if (sly_slot_role(p, i) != SLY_ROLE_STAGE1 || p->flash_read(p->layout->slot[i].offset, &h, sizeof h) != SLY_OK ||
+        if (sly_slot_role(p, i) != SLY_ROLE_STAGE1 || sly_flash_read(p, p->layout->slot[i].offset, &h, sizeof h) != SLY_OK ||
             sly_image_check_header(p, &h, p->layout->slot[i].size) != SLY_OK)
             continue;
         ids[n++] = (uint32_t)sly_image_id(&h);
@@ -167,8 +167,8 @@ static int live_stage1(const sly_port_t *p, uint32_t ids[2]) {
 #define KEEP_MAX 40 /* entries carried over besides the floors */
 
 // Copy what still matters into the other unit, commit it, erase the old one
-static int compact(const sly_port_t *p) {
-    const sly_floor_store_t *s = p->floor;
+static int compact(const sly_platform_t *p) {
+    const sly_floor_store_t *s = p->store;
     if (!two_units(s) || !s->program)
         return SLY_E_NOSPACE;
     uint32_t base, off, end, gen;
@@ -179,7 +179,7 @@ static int compact(const sly_port_t *p) {
     if ((rc = scan(s, fl, NULL, NULL)) != SLY_OK)
         return rc;
     uint32_t ids[2];
-    int nid = p->layout && p->flash_read ? live_stage1(p, ids) : 0;
+    int nid = p->layout && p->flash && p->flash->read ? live_stage1(p, ids) : 0;
     struct {
         uint8_t tag;
         uint32_t value;
@@ -238,15 +238,15 @@ static int compact(const sly_port_t *p) {
     return SLY_OK;
 }
 #else
-static int compact(const sly_port_t *p) {
+static int compact(const sly_platform_t *p) {
     (void)p;
     return SLY_E_NOSPACE;
 }
 #endif
 
 // Room for one more entry (`keep` bytes held back), compacting once if needed
-static int room(const sly_port_t *p, uint32_t keep, uint32_t cur[SLY_FLOOR_COUNT], uint32_t *at) {
-    const sly_floor_store_t *s = p->floor;
+static int room(const sly_platform_t *p, uint32_t keep, uint32_t cur[SLY_FLOOR_COUNT], uint32_t *at) {
+    const sly_floor_store_t *s = p->store;
     for (int pass = 0; pass < 2; pass++) {
         uint32_t end;
         int rc = scan(s, cur, at, &end);
@@ -264,8 +264,8 @@ static int room(const sly_port_t *p, uint32_t keep, uint32_t cur[SLY_FLOOR_COUNT
 // stop short of the last SLY_STORE_RESERVE entries, so counting boots can never
 // use up the room a floor raise needs. Read back like a floor: it counts only
 // if it reads as written.
-int sly_store_append(const sly_port_t *p, int tag, uint32_t value) {
-    const sly_floor_store_t *s = p->floor;
+int sly_store_append(const sly_platform_t *p, int tag, uint32_t value) {
+    const sly_floor_store_t *s = p->store;
     if (!s || !s->read || !s->program || tag < SLY_FLOOR_COUNT || tag == SLY_STORE_GEN || tag > 15)
         return SLY_E_UNSUPP;
     if (!store_ok(s))
@@ -280,8 +280,8 @@ int sly_store_append(const sly_port_t *p, int tag, uint32_t value) {
     return sly_store_count(p, tag, value) > before ? SLY_OK : SLY_E_IO;
 }
 
-int sly_floor_raise(const sly_port_t *p, int which, uint32_t value) {
-    const sly_floor_store_t *s = p->floor;
+int sly_floor_raise(const sly_platform_t *p, int which, uint32_t value) {
+    const sly_floor_store_t *s = p->store;
     if (!s || !s->read || !s->program || which < 0 || which >= SLY_FLOOR_COUNT)
         return SLY_E_UNSUPP;
     if (!store_ok(s))

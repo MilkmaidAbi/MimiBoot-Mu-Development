@@ -87,7 +87,7 @@ static int f_read(uint32_t off, void* buf, size_t len) {
 
 // like the real port: the stage 1 that is running can't write over itself
 static bool running_stage1(uint32_t off, size_t len) {
-    if (!sim_port.stage1_slot || sim.stage1_slot < 0) return false;
+    if (!sim_boot.stage1_slot || sim.stage1_slot < 0) return false;
     const sly_slot_def_t* s = &sim_port.layout->slot[sim.stage1_slot];
     return off < s->offset + s->size && off + len > s->offset;
 }
@@ -155,7 +155,7 @@ static int floor_erase(uint32_t off, size_t len) {
 }
 static const sly_floor_store_t floor_store2 = { .off = 0xF000, .size = 0x1000, .entry = 16, .read = f_read,
                                                .program = floor_program, .unit = 0x800, .erase = floor_erase };
-void sim_store_two(bool on) { sim_port.floor = on ? &floor_store2 : &floor_store; }
+void sim_store_two(bool on) { sim_port.store = on ? &floor_store2 : &floor_store; }
 
 static int f_fault_slot(void) {
     int s = sim.fault_slot;
@@ -263,28 +263,36 @@ static const sly_keyring_lms_t s1_lms_ring = { 1, (const uint8_t (*)[SLY_LMS_PUB
 void sim_lms(const uint8_t* pub, const uint8_t* s1_pub) {
     if (pub) memcpy(lms_keys[0], pub, 56);
     if (s1_pub) memcpy(s1_lms_keys[0], s1_pub, 56);
-    sim_port.lms_keys = pub ? &lms_ring : NULL;
-    sim_port.stage1_lms_keys = s1_pub ? &s1_lms_ring : NULL;
+    sim_trust.lms_keys = pub ? &lms_ring : NULL;
+    sim_trust.stage1_lms_keys = s1_pub ? &s1_lms_ring : NULL;
 }
 
 void sim_two_stage(bool on, const uint8_t s1_public[32]) {
     sim_port.layout = on ? &layout2 : &layout;
-    sim_port.stage1_slot = on ? f_stage1 : NULL;
+    sim_boot.stage1_slot = on ? f_stage1 : NULL;
     if (s1_public) memcpy(s1_keys[0], s1_public, 32);
-    sim_port.stage1_keys = on ? &s1_ring : NULL;
+    sim_trust.stage1_keys = on ? &s1_ring : NULL;
     sim.stage1_slot = -1;
 }
 
-sly_port_t sim_port = {
+// the simulator's devices; tests change them through these (sim_trust.require_signature = true, ...)
+static int fd_read(const sly_flash_t* f, uint32_t off, void* buf, size_t len) { (void)f; return f_read(off, buf, len); }
+static int fd_erase(const sly_flash_t* f, uint32_t off, size_t len) { (void)f; return f_erase(off, len); }
+static int fd_program(const sly_flash_t* f, uint32_t off, const void* buf, size_t len) { (void)f; return f_program(off, buf, len); }
+static const sly_flash_t sim_flash_dev = { .name = "sim-flash", .read = fd_read, .erase = fd_erase, .program = fd_program,
+                                           .xip_base = 0 };
+sly_trust_t sim_trust = { .keys = &keyring, .p256_keys = &p256_ring, .require_signature = false };
+sly_console_t sim_console = { .open = f_console_open, .getc = f_getc, .write = f_write };
+sly_watchdog_t sim_wdt = { .arm = f_wdt, .disarm = f_wdt_off };
+sly_sys_t sim_sys = { .time_ms = f_time, .reboot = f_reboot, .reboot_rom = f_rom, .reset_cause = f_cause,
+                      .reset_reason = f_reason, .fault_slot = f_fault_slot, .button = f_button, .retains_ram = true };
+sly_boot_t sim_boot = { .can_start = f_can_start, .launch = f_launch, .ram_ptr = f_ram_ptr, .launch_ram = f_launch_ram,
+                        .switch_arch = f_switch_arch, .loader_hash = f_loader_hash, .self_slot = f_self };
+
+sly_platform_t sim_port = {
     .name = "sim", .target = "sim", .layout = &layout, .arch = SLY_ARCH_ARM,
-    .keys = &keyring, .p256_keys = &p256_ring, .require_signature = false,
-    .flash_read = f_read, .flash_erase = f_erase, .flash_program = f_program,
-    .can_start = f_can_start, .launch = f_launch, .ram_ptr = f_ram_ptr, .launch_ram = f_launch_ram,
-    .switch_arch = f_switch_arch,
-    .time_ms = f_time, .watchdog_arm = f_wdt, .watchdog_disarm = f_wdt_off, .button = f_button,
-    .console_open = f_console_open, .getc = f_getc, .write = f_write,
-    .reboot = f_reboot, .reboot_rom = f_rom, .reset_cause = f_cause, .reset_reason = f_reason, .self_slot = f_self,
-    .floor = &floor_store, .fault_slot = f_fault_slot, .loader_hash = f_loader_hash, .retains_ram = true,
+    .trust = &sim_trust, .flash = &sim_flash_dev, .console = &sim_console, .wdt = &sim_wdt, .sys = &sim_sys,
+    .boot = &sim_boot, .store = &floor_store,
 };
 
 void sim_reset(void) {
@@ -295,16 +303,16 @@ void sim_reset(void) {
     sim.reset_cause = SLY_RESET_POWER;
     sim.fault_slot = -1;
     sim.stage1_slot = -1;
-    sim_port.require_signature = false;
-    sim_port.keys = &keyring;
-    sim_port.floor = &floor_store;
+    sim_trust.require_signature = false;
+    sim_trust.keys = &keyring;
+    sim_port.store = &floor_store;
     sim_port.layout = &layout;                      // one-stage unless a test asks (sim_two_stage)
-    sim_port.stage1_slot = NULL;
-    sim_port.stage1_keys = NULL;
-    sim_port.revoke_keys = NULL;
-    sim_port.enc_key = NULL;
-    sim_port.lms_keys = NULL;
-    sim_port.stage1_lms_keys = NULL;
+    sim_boot.stage1_slot = NULL;
+    sim_trust.stage1_keys = NULL;
+    sim_trust.revoke_keys = NULL;
+    sim_trust.enc_key = NULL;
+    sim_trust.lms_keys = NULL;
+    sim_trust.stage1_lms_keys = NULL;
 }
 
 void sim_input(const void* data, size_t len) {

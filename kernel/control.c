@@ -9,16 +9,16 @@ typedef struct {
     char entry[16];
 } stored_t;
 _Static_assert(sizeof(stored_t) == 24, "BCL extension ABI");
-uint32_t sly_control_caps(const sly_port_t *p) {
+uint32_t sly_control_caps(const sly_platform_t *p) {
     if (!p)
         return 0;
-    if (p->capabilities)
-        return p->capabilities();
-    return SLY_CAP_CONTROL | SLY_CAP_CONFIG | (p->ram_ptr && p->launch_ram ? SLY_CAP_RAM : 0) |
-           (p->arch == SLY_ARCH_ARM ? SLY_CAP_ARM : SLY_CAP_RISCV) | (p->launch ? SLY_CAP_XIP : 0) |
-           (p->switch_arch ? SLY_CAP_ARCH_SWITCH : 0);
+    if (p->boot->capabilities)
+        return p->boot->capabilities();
+    return SLY_CAP_CONTROL | SLY_CAP_CONFIG | (p->boot->ram_ptr && p->boot->launch_ram ? SLY_CAP_RAM : 0) |
+           (p->arch == SLY_ARCH_ARM ? SLY_CAP_ARM : SLY_CAP_RISCV) | (p->boot->launch ? SLY_CAP_XIP : 0) |
+           (p->boot->switch_arch ? SLY_CAP_ARCH_SWITCH : 0);
 }
-int sly_topology_validate(const sly_port_t *p, sly_topology_t t) {
+int sly_topology_validate(const sly_platform_t *p, sly_topology_t t) {
     if (!p || t.reserved || t.core0 > 2 || t.core1 > 2)
         return SLY_E_BADARG;
     uint8_t a = t.core0 ? t.core0 : p->arch, b = t.core1 ? t.core1 : a;
@@ -31,7 +31,7 @@ int sly_topology_validate(const sly_port_t *p, sly_topology_t t) {
         return SLY_E_UNSUPP;
     return SLY_OK;
 }
-int sly_topology_resolve(const sly_port_t *p, sly_topology_t t, uint8_t image, sly_topology_t *out) {
+int sly_topology_resolve(const sly_platform_t *p, sly_topology_t t, uint8_t image, sly_topology_t *out) {
     if (!p || !out || image > 2 || t.reserved || t.core0 > 2 || t.core1 > 2)
         return SLY_E_BADARG;
     bool explicit = t.core0 || t.core1;
@@ -42,22 +42,22 @@ int sly_topology_resolve(const sly_port_t *p, sly_topology_t t, uint8_t image, s
     if (!t.core1)
         t.core1 = primary;
     /* Legacy ports have no topology service; preserve their existing launch path. */
-    if (t.core0 != t.core1 && (!p->prepare_topology || (t.core0 != p->arch && !p->switch_arch)))
+    if (t.core0 != t.core1 && (!p->boot->prepare_topology || (t.core0 != p->arch && !p->boot->switch_arch)))
         return SLY_E_UNSUPP;
-    int rc = explicit || p->capabilities ? sly_topology_validate(p, t) : SLY_OK;
+    int rc = explicit || p->boot->capabilities ? sly_topology_validate(p, t) : SLY_OK;
     if (!rc)
         *out = t;
     return rc;
 }
 #if !CONFIG_CONTROL
 /* No OS control service: requests are refused, the log's control area is ignored. */
-int sly_control_submit(const sly_port_t *p, const sly_control_request_t *q) { (void)p; (void)q; return SLY_E_UNSUPP; }
-int sly_control_reboot(const sly_port_t *p, const sly_control_request_t *q) { (void)p; (void)q; return SLY_E_UNSUPP; }
-int sly_control_put(const sly_port_t *p, sly_bcl_rec_t *r, const sly_config_t *c, const sly_control_request_t *q) {
+int sly_control_submit(const sly_platform_t *p, const sly_control_request_t *q) { (void)p; (void)q; return SLY_E_UNSUPP; }
+int sly_control_reboot(const sly_platform_t *p, const sly_control_request_t *q) { (void)p; (void)q; return SLY_E_UNSUPP; }
+int sly_control_put(const sly_platform_t *p, sly_bcl_rec_t *r, const sly_config_t *c, const sly_control_request_t *q) {
     (void)p; (void)r; (void)c; (void)q;
     return SLY_E_UNSUPP;
 }
-int sly_control_consume(const sly_port_t *p, sly_bcl_rec_t *r, const sly_config_t *cfg, sly_topology_t *t, int *action) {
+int sly_control_consume(const sly_platform_t *p, sly_bcl_rec_t *r, const sly_config_t *cfg, sly_topology_t *t, int *action) {
     (void)p; (void)cfg; (void)t; (void)action;
     if (r->request == SLY_REQ_CONTROL) { memset(r->reserved, 0, sizeof r->reserved); r->request = SLY_REQ_NONE; }
     return 0;
@@ -80,7 +80,7 @@ static void store(sly_bcl_rec_t *r, unsigned action, sly_topology_t t, const cha
 // boot log by an app (sly_control_submit) or left in the RAM mailbox (sly_control_put
 // from the boot decision). Version, size, action, reserved bytes, terminated strings,
 // topology, and the entry or slot it names. SLY_OK: *arg and entry[] are what to store.
-static int check(const sly_port_t *p, const sly_config_t *c, const sly_control_request_t *q, unsigned *arg,
+static int check(const sly_platform_t *p, const sly_config_t *c, const sly_control_request_t *q, unsigned *arg,
                  char entry[16]) {
     if (!p || !q || q->version != SLY_CONTROL_API_VERSION || q->size != sizeof *q || q->action > SLY_CONTROL_SLOT ||
         q->reserved[0] || q->reserved[1] || q->reserved[2] || !memchr(q->entry, 0, sizeof q->entry) ||
@@ -109,7 +109,7 @@ static int check(const sly_port_t *p, const sly_config_t *c, const sly_control_r
     return SLY_OK;
 }
 
-int sly_control_put(const sly_port_t *p, sly_bcl_rec_t *r, const sly_config_t *c, const sly_control_request_t *q) {
+int sly_control_put(const sly_platform_t *p, sly_bcl_rec_t *r, const sly_config_t *c, const sly_control_request_t *q) {
     unsigned arg;
     char entry[16];
     int rc = check(p, c, q, &arg, entry);
@@ -122,7 +122,7 @@ int sly_control_put(const sly_port_t *p, sly_bcl_rec_t *r, const sly_config_t *c
     return SLY_OK;
 }
 
-int sly_control_submit(const sly_port_t *p, const sly_control_request_t *q) {
+int sly_control_submit(const sly_platform_t *p, const sly_control_request_t *q) {
     if (!p || !q)
         return SLY_E_BADARG;
     sly_config_t c;
@@ -135,16 +135,16 @@ int sly_control_submit(const sly_port_t *p, const sly_control_request_t *q) {
     int rc = sly_control_put(p, &r, q->action == SLY_CONTROL_ENTRY ? &c : NULL, q);
     return rc ? rc : sly_bcl_commit(&b, &r);
 }
-int sly_control_reboot(const sly_port_t *p, const sly_control_request_t *q) {
-    if (!p || !p->reboot)
+int sly_control_reboot(const sly_platform_t *p, const sly_control_request_t *q) {
+    if (!p || !p->sys->reboot)
         return SLY_E_UNSUPP;
     int rc = sly_control_submit(p, q);
     if (rc)
         return rc;
-    p->reboot();
+    p->sys->reboot();
     return SLY_E_UNSUPP;
 }
-int sly_control_consume(const sly_port_t *p, sly_bcl_rec_t *r, const sly_config_t *cfg, sly_topology_t *t, int *action) {
+int sly_control_consume(const sly_platform_t *p, sly_bcl_rec_t *r, const sly_config_t *cfg, sly_topology_t *t, int *action) {
     if (r->request != SLY_REQ_CONTROL)
         return 0;
     stored_t s;

@@ -63,7 +63,7 @@ int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     printf("console lock\n");
     sim_reset();
-    sim_port.unlock_keys = &unlock_ring;
+    sim_trust.unlock_keys = &unlock_ring;
     put_golden();
 
     console("c\rerase g\rreject g\rcfg reset\rboot g force\rramboot\rmd 0 16\rretry g\r");
@@ -131,7 +131,7 @@ int main(void) {
 #if CONFIG_CFG_SIGNED
     printf("signed boot config\n");
     sim_reset();
-    sim_port.unlock_keys = &unlock_ring;
+    sim_trust.unlock_keys = &unlock_ring;
     put_golden();
     size_t tl = sizeof cfg_text;
     CHECK(sly_config_save(&sim_port, "default g\n", 10) == SLY_E_REFUSED, "an unsigned config can't be written");

@@ -14,8 +14,8 @@ static size_t sn;
 static void put(uint8_t b) { if (sn < sizeof(script)) script[sn++] = b; }
 static void put32(uint32_t v) { for (int i = 0; i < 4; i++) put((uint8_t)(v >> (8 * i))); }
 
-static int r_getc(void* io, uint32_t ms) { (void)io; return sim_port.getc(ms); }
-static void r_puts(void* io, const char* s) { (void)io; sim_port.write(s, strlen(s)); }
+static int r_getc(void* io, uint32_t ms) { (void)io; return sim_console.getc(ms); }
+static void r_puts(void* io, const char* s) { (void)io; sim_console.write(s, strlen(s)); }
 
 static const uint8_t dev_key[32] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
                                      17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32 };
@@ -23,7 +23,7 @@ static const uint8_t dev_key[32] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 
 static void run(void* ctx) {
     sly_slot_sink_t* sink = ctx;
     sly_recv_t r = { .ctx = sink, .getc = r_getc, .puts = r_puts, .max_frame = 1024, .where = "b",
-                    .enc_key = sim_port.enc_key,
+                    .enc_key = sim_trust.enc_key,
                     .begin = sly_sink_slot_begin, .data = sly_sink_slot_data, .end = sly_sink_slot_end };
     sly_recv(&r, NULL);
 }
@@ -33,7 +33,7 @@ int LLVMFuzzerTestOneInput(const uint8_t* d, size_t n) {
     static bool once;
     if (!once) { sim_reset(); once = true; }
     bool raw_crc = d[0] & 1;
-    sim_port.require_signature = (d[0] & 2) != 0;
+    sim_trust.require_signature = (d[0] & 2) != 0;
     sly_image_hdr_t h;
     memcpy(&h, d + 1, sizeof(h));
     h.magic = SLY_IMG_MAGIC;
@@ -45,7 +45,7 @@ int LLVMFuzzerTestOneInput(const uint8_t* d, size_t n) {
     // byte 0 bit 2: an encrypted image (the board has a key; bit 3: or not), envelope from the input
     bool encrypted = (d[0] & 4) != 0;
     h.flags = encrypted ? (h.flags | SLY_IMG_F_ENCRYPTED) : (h.flags & ~(uint32_t)SLY_IMG_F_ENCRYPTED);
-    sim_port.enc_key = (d[0] & 8) ? NULL : dev_key;
+    sim_trust.enc_key = (d[0] & 8) ? NULL : dev_key;
     // bit 4: LMS-signed (an 'S' frame from the input); bit 5: the board has an LMS key
     bool lms = (d[0] & 16) != 0;
     h.flags = lms ? (h.flags | SLY_IMG_F_LMS) : (h.flags & ~(uint32_t)SLY_IMG_F_LMS);
@@ -93,7 +93,7 @@ int LLVMFuzzerTestOneInput(const uint8_t* d, size_t n) {
     sim_input(script, sn);
     sly_slot_sink_t sink = { .p = &sim_port, .slot = SLY_SLOT_B };
     sim_guard(run, &sink);
-    sim_port.require_signature = false;
-    sim_port.enc_key = NULL;
+    sim_trust.require_signature = false;
+    sim_trust.enc_key = NULL;
     return 0;
 }

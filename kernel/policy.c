@@ -34,7 +34,7 @@
 // The effective floor is the higher of these and the log's copy.
 static uint32_t hw_floor[SLY_FLOOR_COUNT];
 
-static void load_floors(const sly_port_t *p) { sly_floor_get(p, hw_floor); }
+static void load_floors(const sly_platform_t *p) { sly_floor_get(p, hw_floor); }
 
 static uint32_t security_floor(const sly_bcl_rec_t *r) {
     return r->min_security > hw_floor[SLY_FLOOR_SECURITY] ? r->min_security : hw_floor[SLY_FLOOR_SECURITY];
@@ -50,15 +50,15 @@ static bool golden_too_old(const sly_bcl_rec_t *r, uint64_t id, uint32_t version
     return version < hw_floor[SLY_FLOOR_GOLDEN];
 }
 
-static bool startable(const sly_port_t *p, const sly_image_hdr_t *h) {
+static bool startable(const sly_platform_t *p, const sly_image_hdr_t *h) {
     if (strncmp(h->target, p->target, sizeof(h->target)) != 0)
         return false;
 #if !CONFIG_RAM_IMAGES
     if (h->load_type == SLY_LOAD_RAM)
         return false; // this build can't stage RAM images
 #endif
-    if (p->can_start)
-        return p->can_start(h);
+    if (p->boot->can_start)
+        return p->boot->can_start(h);
     return h->load_type == SLY_LOAD_CHAIN && (h->arch == SLY_ARCH_ANY || h->arch == p->arch);
 }
 
@@ -69,7 +69,7 @@ static void mark_bad(sly_bcl_rec_t *r, int slot, int reason) {
 }
 
 // Bring the log in line with the slots' headers
-static void reconcile(const sly_port_t *p, sly_bcl_rec_t *r, sly_slot_info_t info[SLY_MAX_SLOTS]) {
+static void reconcile(const sly_platform_t *p, sly_bcl_rec_t *r, sly_slot_info_t info[SLY_MAX_SLOTS]) {
     for (int i = 0; i < SLY_MAX_SLOTS; i++) {
         if (i >= p->layout->n_slots) {
             memset(&info[i], 0, sizeof(info[i]));
@@ -120,10 +120,10 @@ static void reconcile(const sly_port_t *p, sly_bcl_rec_t *r, sly_slot_info_t inf
     }
 }
 
-static bool verify(const sly_port_t *p, sly_bcl_rec_t *r, sly_slot_info_t info[SLY_MAX_SLOTS], int slot);
+static bool verify(const sly_platform_t *p, sly_bcl_rec_t *r, sly_slot_info_t info[SLY_MAX_SLOTS], int slot);
 
 // Can `slot` be booted? Marks it bad in r if it never can.
-static bool admit(const sly_port_t *p, sly_bcl_rec_t *r, sly_slot_info_t info[SLY_MAX_SLOTS], int slot, uint8_t want_arch) {
+static bool admit(const sly_platform_t *p, sly_bcl_rec_t *r, sly_slot_info_t info[SLY_MAX_SLOTS], int slot, uint8_t want_arch) {
     if (slot < 0 || slot >= p->layout->n_slots || sly_slot_role(p, slot) == SLY_ROLE_STAGE1)
         return false; // a stage-1 copy is never booted as an image
     sly_slot_rec_t *s = &r->slot[slot];
@@ -152,12 +152,12 @@ static bool admit(const sly_port_t *p, sly_bcl_rec_t *r, sly_slot_info_t info[SL
 }
 
 // Signature, then the payload hash (per CONFIG_BOOT_VERIFY)
-static bool verify(const sly_port_t *p, sly_bcl_rec_t *r, sly_slot_info_t info[SLY_MAX_SLOTS], int slot) {
+static bool verify(const sly_platform_t *p, sly_bcl_rec_t *r, sly_slot_info_t info[SLY_MAX_SLOTS], int slot) {
     sly_slot_rec_t *s = &r->slot[slot];
     // The "signature checked" flag lives in the log, which a running image can
     // write. When signatures are *required* it is therefore never trusted:
     // every boot verifies. (Optional mode uses it only to save time.)
-    if (p->require_signature || !(s->flags & SLY_SF_SIG_OK)) {
+    if (p->trust->require_signature || !(s->flags & SLY_SF_SIG_OK)) {
         if (sly_image_check_sig(p, &info[slot]) != SLY_OK) {
             mark_bad(r, slot, SLY_BAD_SIGNATURE);
             return false;
@@ -186,7 +186,7 @@ static bool verify(const sly_port_t *p, sly_bcl_rec_t *r, sly_slot_info_t info[S
 }
 
 // The record to write when booting `slot`
-static void book(const sly_port_t *p, sly_bcl_rec_t *r, const sly_slot_info_t info[SLY_MAX_SLOTS], int slot, int kind,
+static void book(const sly_platform_t *p, sly_bcl_rec_t *r, const sly_slot_info_t info[SLY_MAX_SLOTS], int slot, int kind,
                  int entry, sly_choice_t *c) {
     sly_slot_rec_t *s = &r->slot[slot];
     c->slot = slot;
@@ -309,7 +309,7 @@ static void set_args(sly_choice_t *ch, const char *args) {
 }
 
 // Walk the candidates; on success fill plan (base = r before booking)
-static bool pick(const sly_port_t *p, const sly_bcl_t *log, sly_bcl_rec_t *r, sly_slot_info_t info[SLY_MAX_SLOTS],
+static bool pick(const sly_platform_t *p, const sly_bcl_t *log, sly_bcl_rec_t *r, sly_slot_info_t info[SLY_MAX_SLOTS],
                  const cands_t *c, const sly_entry_t *e, int entry, const char *args, int suspect, sly_plan_t *plan) {
     for (int pass = 0; pass < 2; pass++) {
         bool skipped = false;
@@ -351,7 +351,7 @@ static bool pick(const sly_port_t *p, const sly_bcl_t *log, sly_bcl_rec_t *r, sl
     return false;
 }
 
-int sly_decide(const sly_port_t *p, const sly_bcl_t *log, const sly_config_t *cfg, sly_slot_info_t info[SLY_MAX_SLOTS],
+int sly_decide(const sly_platform_t *p, const sly_bcl_t *log, const sly_config_t *cfg, sly_slot_info_t info[SLY_MAX_SLOTS],
               unsigned flags, sly_plan_t *plan) {
     memset(plan, 0, sizeof(*plan));
     plan->choice.slot = SLY_SLOT_NONE;
@@ -369,7 +369,7 @@ int sly_decide(const sly_port_t *p, const sly_bcl_t *log, const sly_config_t *cf
 #if CONFIG_CRASH_GUARD
     else if (!(flags & SLY_F_AGAIN)) {
         // a crash: a watchdog reset, or the OS saying it panicked / faulted (in the mailbox)
-        uint32_t cause = p->reset_cause ? p->reset_cause() : 0;
+        uint32_t cause = p->sys->reset_cause ? p->sys->reset_cause() : 0;
         bool crash = (cause & SLY_RESET_WATCHDOG) || sly_mailbox_crashed();
         if (crash && r.last_slot < p->layout->n_slots && r.slot[r.last_slot].state == SLY_ST_GOOD) {
             if (r.strikes < 0xFF)
@@ -496,7 +496,7 @@ int sly_decide(const sly_port_t *p, const sly_bcl_t *log, const sly_config_t *cf
     return SLY_E_CORRUPT;
 }
 
-int sly_plan_entry(const sly_port_t *p, const sly_bcl_t *log, const sly_config_t *cfg, sly_slot_info_t info[SLY_MAX_SLOTS],
+int sly_plan_entry(const sly_platform_t *p, const sly_bcl_t *log, const sly_config_t *cfg, sly_slot_info_t info[SLY_MAX_SLOTS],
                   int entry, const char *args, sly_plan_t *plan) {
     memset(plan, 0, sizeof(*plan));
     plan->choice.slot = SLY_SLOT_NONE;
@@ -525,7 +525,7 @@ int sly_plan_entry(const sly_port_t *p, const sly_bcl_t *log, const sly_config_t
     return SLY_E_REFUSED;
 }
 
-int sly_plan_slot(const sly_port_t *p, const sly_bcl_t *log, sly_slot_info_t info[SLY_MAX_SLOTS], int slot, bool force,
+int sly_plan_slot(const sly_platform_t *p, const sly_bcl_t *log, sly_slot_info_t info[SLY_MAX_SLOTS], int slot, bool force,
                  const char *args, sly_plan_t *plan) {
     memset(plan, 0, sizeof(*plan));
     plan->choice.slot = SLY_SLOT_NONE;
@@ -576,9 +576,9 @@ int sly_plan_slot(const sly_port_t *p, const sly_bcl_t *log, sly_slot_info_t inf
 // ---------------------------------------------------------------------------
 
 // What the bootloader was built with, for the OS (sly_handoff_t.features)
-uint64_t sly_handoff_features(const sly_port_t *p) {
+uint64_t sly_handoff_features(const sly_platform_t *p) {
     return (CONFIG_SIGNATURES ? SLY_HF_SIGNATURES : 0) | (CONFIG_ECDSA ? SLY_HF_ECDSA : 0) | (CONFIG_LMS ? SLY_HF_LMS : 0) |
-           (p->require_signature ? SLY_HF_REQUIRE_SIGNATURE : 0) | (CONFIG_ANTI_ROLLBACK ? SLY_HF_ANTI_ROLLBACK : 0) |
+           (p->trust->require_signature ? SLY_HF_REQUIRE_SIGNATURE : 0) | (CONFIG_ANTI_ROLLBACK ? SLY_HF_ANTI_ROLLBACK : 0) |
            (CONFIG_AB_TRIAL ? SLY_HF_AB_TRIAL : 0) | (CONFIG_TRIAL_WATCHDOG ? SLY_HF_TRIAL_WATCHDOG : 0) |
            (CONFIG_CRASH_GUARD ? SLY_HF_CRASH_GUARD : 0) | (CONFIG_CONSOLE ? SLY_HF_CONSOLE : 0) |
            (CONFIG_SHELL ? SLY_HF_SHELL : 0) | (CONFIG_RECV ? SLY_HF_RECV : 0) | (CONFIG_SMP ? SLY_HF_SMP : 0) |
@@ -590,11 +590,11 @@ uint64_t sly_handoff_features(const sly_port_t *p) {
            (CONFIG_RAM_IMAGES ? SLY_HF_RAM_IMAGES : 0) | (CONFIG_IMG_MCUBOOT ? SLY_HF_IMG_MCUBOOT : 0) |
            (CONFIG_IMG_RAW ? SLY_HF_IMG_RAW : 0) | (CONFIG_SCRUB_RAM ? SLY_HF_SCRUB_RAM : 0) |
            (CONFIG_FAULT_HARDENING ? SLY_HF_FAULT_HARDENING : 0) | (CONFIG_CONTROL ? SLY_HF_CONTROL : 0) |
-           (CONFIG_OS_HOOKS && p->retains_ram ? SLY_HF_MAILBOX : 0) | (CONFIG_CONSOLE_USB ? SLY_HF_CONSOLE_USB : 0);
+           (CONFIG_OS_HOOKS && p->sys->retains_ram ? SLY_HF_MAILBOX : 0) | (CONFIG_CONSOLE_USB ? SLY_HF_CONSOLE_USB : 0);
 }
 
-static uint32_t boot_caps(const sly_port_t *p) {
-    return (sly_control_caps(p) & ~SLY_CAP_MAILBOX) | (CONFIG_OS_HOOKS && p->retains_ram ? SLY_CAP_MAILBOX : 0);
+static uint32_t boot_caps(const sly_platform_t *p) {
+    return (sly_control_caps(p) & ~SLY_CAP_MAILBOX) | (CONFIG_OS_HOOKS && p->sys->retains_ram ? SLY_CAP_MAILBOX : 0);
 }
 
 // How much of the handoff this build writes: v2 needs OS_HOOKS and an image buffer that big
@@ -604,7 +604,7 @@ static uint32_t handoff_size(const sly_image_hdr_t *hdr) {
 
 // The handoff for the image about to start: v1 (160 bytes), or v2 (320) when the
 // build has OS_HOOKS and the image's buffer is that big. h must have room for v2.
-void sly_handoff_build(const sly_port_t *p, const sly_bcl_rec_t *log, const sly_config_t *cfg, const sly_image_hdr_t *hdr,
+void sly_handoff_build(const sly_platform_t *p, const sly_bcl_rec_t *log, const sly_config_t *cfg, const sly_image_hdr_t *hdr,
                       const sly_choice_t *c, sly_handoff_t *h) {
     memset(h, 0, sizeof(*h));
     bool v2 = handoff_size(hdr) == SLY_HANDOFF_V2_SIZE;
@@ -617,7 +617,7 @@ void sly_handoff_build(const sly_port_t *p, const sly_bcl_rec_t *log, const sly_
     h->kind = (uint8_t)c->kind;
     h->entry = (uint8_t)(c->entry < 0 ? 0xFF : c->entry);
     h->arch = hdr->arch;
-    h->reset_cause = p->reset_cause ? p->reset_cause() : 0;
+    h->reset_cause = p->sys->reset_cause ? p->sys->reset_cause() : 0;
     h->loader_version = MIMIBOOT_VERSION_NUM;
     h->reserved =
         SLY_HOFF_HAS_CAPS | c->topology.core0 | ((uint32_t)c->topology.core1 << 2) | ((boot_caps(p) & 0xffffu) << 8);
@@ -631,7 +631,7 @@ void sly_handoff_build(const sly_port_t *p, const sly_bcl_rec_t *log, const sly_
         return;
     h->features = sly_handoff_features(p);
     h->caps = boot_caps(p);
-    h->boot_ms = p->time_ms ? p->time_ms() : 0;
+    h->boot_ms = p->sys->time_ms ? p->sys->time_ms() : 0;
     h->min_security = security_floor(log);
     h->active = log->active;
     h->strikes = log->strikes;
@@ -639,11 +639,11 @@ void sly_handoff_build(const sly_port_t *p, const sly_bcl_rec_t *log, const sly_
         h->tries_left = log->slot[c->slot].tries_left;
     if (c->trial) {
         h->hflags |= SLY_HO_TRIAL;
-        if (CONFIG_TRIAL_WATCHDOG && p->watchdog_arm)
+        if (CONFIG_TRIAL_WATCHDOG && p->wdt->arm)
             h->trial_ms = hdr->trial_timeout_ms ? hdr->trial_timeout_ms : CONFIG_TRIAL_MS;
     }
     h->prev = sly_last_end;
-    if (p->random && p->random(h->seed, sizeof(h->seed)) == SLY_OK)
+    if (p->sys->random && p->sys->random(h->seed, sizeof(h->seed)) == SLY_OK)
         h->hflags |= SLY_HO_SEED;
     h->crc2 = sly_crc32(0, h, offsetof(sly_handoff_t, crc2));
 #else
@@ -651,12 +651,12 @@ void sly_handoff_build(const sly_port_t *p, const sly_bcl_rec_t *log, const sly_
 #endif
 }
 
-static void write_handoff(const sly_port_t *p, const sly_bcl_rec_t *log, const sly_config_t *cfg,
+static void write_handoff(const sly_platform_t *p, const sly_bcl_rec_t *log, const sly_config_t *cfg,
                           const sly_image_hdr_t *hdr, const sly_choice_t *c) {
-    if (!CONFIG_HANDOFF || !hdr->handoff_addr || !p->ram_ptr)
+    if (!CONFIG_HANDOFF || !hdr->handoff_addr || !p->boot->ram_ptr)
         return;
     uint32_t size = handoff_size(hdr); // never more than the image's buffer holds
-    sly_handoff_t *dst = p->ram_ptr(hdr->handoff_addr, size);
+    sly_handoff_t *dst = p->boot->ram_ptr(hdr->handoff_addr, size);
     if (!dst)
         return; // not somewhere we may write: the app falls back to flash
     sly_handoff_t h;
@@ -667,12 +667,12 @@ static void write_handoff(const sly_port_t *p, const sly_bcl_rec_t *log, const s
 // Measured boot: tell the image what was checked and what ran (mimiboot/sly_record.h).
 // Called once every check has passed, before the watchdog is armed (hashing the
 // loader takes a moment on a slow part).
-static void write_record(const sly_port_t *p, const sly_bcl_rec_t *log, const sly_slot_info_t *in, bool trial) {
+static void write_record(const sly_platform_t *p, const sly_bcl_rec_t *log, const sly_slot_info_t *in, bool trial) {
 #if CONFIG_BOOT_RECORD
     const sly_image_hdr_t *hdr = &in->hdr;
-    if (!hdr->record_addr || !p->ram_ptr)
+    if (!hdr->record_addr || !p->boot->ram_ptr)
         return;
-    sly_boot_record_t *dst = p->ram_ptr(hdr->record_addr, sizeof(sly_boot_record_t));
+    sly_boot_record_t *dst = p->boot->ram_ptr(hdr->record_addr, sizeof(sly_boot_record_t));
     if (!dst)
         return; // not somewhere we may write
     sly_boot_record_t r;
@@ -689,7 +689,7 @@ static void write_record(const sly_port_t *p, const sly_bcl_rec_t *log, const sl
     r.floor = security_floor(log);
     r.loader_version = MIMIBOOT_VERSION_NUM;
     memcpy(r.image_sha256, hdr->sha256, 32);
-    if (p->loader_hash && p->loader_hash(r.loader_sha256) == SLY_OK)
+    if (p->boot->loader_hash && p->boot->loader_hash(r.loader_sha256) == SLY_OK)
         r.flags |= SLY_REC_LOADER;
     sly_sha256_t s;
     sly_sha256_init(&s);
@@ -704,8 +704,8 @@ static void write_record(const sly_port_t *p, const sly_bcl_rec_t *log, const sl
 #endif
 }
 
-static int hash_ram(const sly_port_t *p, const void *mem, uint32_t len, uint8_t out[32]) {
-    if (p->hash_mem && p->hash_mem(mem, len, out) == SLY_OK)
+static int hash_ram(const sly_platform_t *p, const void *mem, uint32_t len, uint8_t out[32]) {
+    if (p->boot->hash_mem && p->boot->hash_mem(mem, len, out) == SLY_OK)
         return SLY_OK;
     sly_sha256_t s;
     sly_sha256_init(&s);
@@ -715,13 +715,13 @@ static int hash_ram(const sly_port_t *p, const void *mem, uint32_t len, uint8_t 
 }
 
 // copy a RAM image's payload from its slot and check the copy (that is what runs)
-static int stage_ram(const sly_port_t *p, int slot, const sly_image_hdr_t *hdr) {
-    if (!CONFIG_RAM_IMAGES || !p->ram_ptr || !p->launch_ram)
+static int stage_ram(const sly_platform_t *p, int slot, const sly_image_hdr_t *hdr) {
+    if (!CONFIG_RAM_IMAGES || !p->boot->ram_ptr || !p->boot->launch_ram)
         return SLY_E_UNSUPP;
-    uint8_t *dst = p->ram_ptr(hdr->load_addr, hdr->payload_size);
+    uint8_t *dst = p->boot->ram_ptr(hdr->load_addr, hdr->payload_size);
     if (!dst)
         return SLY_E_REFUSED;
-    if (p->flash_read(p->layout->slot[slot].offset + hdr->payload_offset, dst, hdr->payload_size) != SLY_OK)
+    if (sly_flash_read(p, p->layout->slot[slot].offset + hdr->payload_offset, dst, hdr->payload_size) != SLY_OK)
         return SLY_E_IO;
     uint8_t got[32];
     hash_ram(p, dst, hdr->payload_size, got);
@@ -734,7 +734,7 @@ static int stage_ram(const sly_port_t *p, int slot, const sly_image_hdr_t *hdr) 
 // Leave a one-shot request for it (entry + args, or the slot) and switch;
 // the bootloader half on the other cores consumes the request and does the
 // trial accounting itself, so every attempt is counted exactly once.
-static int switch_for(const sly_port_t *p, sly_bcl_t *log, const sly_plan_t *plan, const sly_config_t *cfg, uint8_t arch) {
+static int switch_for(const sly_platform_t *p, sly_bcl_t *log, const sly_plan_t *plan, const sly_config_t *cfg, uint8_t arch) {
     sly_bcl_rec_t r = plan->base;
     const sly_choice_t *c = &plan->choice;
     if (c->entry >= 0) {
@@ -745,12 +745,12 @@ static int switch_for(const sly_port_t *p, sly_bcl_t *log, const sly_plan_t *pla
         r.request = SLY_REQ_BOOT_ONCE;
         r.request_arg = (uint8_t)c->slot;
     }
-    if (p->capabilities)
+    if (p->boot->capabilities)
         sly_control_requeue(&r, cfg, c);
     r.flags |= SLY_LF_HANDOVER;
     if (sly_bcl_commit(log, &r) != SLY_OK)
         return SLY_E_IO;
-    p->switch_arch(arch);
+    p->boot->switch_arch(arch);
     return SLY_E_UNSUPP; // still here: the switch didn't happen
 }
 
@@ -759,20 +759,20 @@ static int switch_for(const sly_port_t *p, sly_bcl_t *log, const sly_plan_t *pla
 // tokens, and the image must still be at or above the rollback floor. A glitch
 // that skipped a branch in admit() now has to skip this one too. Each
 // condition is tested twice, the second time the other way round.
-static bool launch_checks(const sly_port_t *p, const sly_bcl_rec_t *r, const sly_slot_info_t *in, int slot) {
+static bool launch_checks(const sly_platform_t *p, const sly_bcl_rec_t *r, const sly_slot_info_t *in, int slot) {
 #if CONFIG_FAULT_HARDENING
     volatile uint32_t sig = in->proof_sig, hash = in->proof_hash;
     volatile bool ok = true;
     if (sig != SLY_PROOF_SIG && sig != SLY_PROOF_UNSIGNED)
         ok = false;
-    if (p->require_signature && sig != SLY_PROOF_SIG)
+    if (p->trust->require_signature && sig != SLY_PROOF_SIG)
         ok = false;
     if (CONFIG_BOOT_VERIFY == CONFIG_BOOT_VERIFY_EVERY && hash != SLY_PROOF_HASH)
         ok = false;
     if (CONFIG_ANTI_ROLLBACK && sly_slot_role(p, slot) == SLY_ROLE_AB && in->hdr.security_version < security_floor(r))
         ok = false;
     volatile uint32_t sig_x = in->proof_sig ^ SLY_PROOF_SIG, hash_x = in->proof_hash ^ SLY_PROOF_HASH;
-    if (p->require_signature && sig_x != 0)
+    if (p->trust->require_signature && sig_x != 0)
         ok = false;
     if (CONFIG_BOOT_VERIFY == CONFIG_BOOT_VERIFY_EVERY && hash_x != 0)
         ok = false;
@@ -783,7 +783,7 @@ static bool launch_checks(const sly_port_t *p, const sly_bcl_rec_t *r, const sly
 #endif
 }
 
-int sly_boot(const sly_port_t *p, sly_bcl_t *log, const sly_config_t *cfg, sly_slot_info_t info[SLY_MAX_SLOTS],
+int sly_boot(const sly_platform_t *p, sly_bcl_t *log, const sly_config_t *cfg, sly_slot_info_t info[SLY_MAX_SLOTS],
             const sly_plan_t *plan) {
     int slot = plan->choice.slot;
     if (slot == SLY_SLOT_NONE)
@@ -791,7 +791,7 @@ int sly_boot(const sly_port_t *p, sly_bcl_t *log, const sly_config_t *cfg, sly_s
     const sly_image_hdr_t *xh = &info[slot].hdr;
     if ((xh->load_type == SLY_LOAD_CHAIN || plan->choice.topology.core0 != plan->choice.topology.core1) &&
         xh->arch != SLY_ARCH_ANY && xh->arch != p->arch) {
-        if (!p->switch_arch)
+        if (!p->boot->switch_arch)
             return SLY_E_UNSUPP;
         int rc = switch_for(p, log, plan, cfg, xh->arch);
         sly_bcl_rec_t r = log->cur; // clear the request: it can't be honoured
@@ -800,8 +800,8 @@ int sly_boot(const sly_port_t *p, sly_bcl_t *log, const sly_config_t *cfg, sly_s
         sly_bcl_commit(log, &r);
         return rc;
     }
-    if (p->prepare_topology && plan->choice.topology.core0 == p->arch) {
-        int prepared = p->prepare_topology(plan->choice.topology);
+    if (p->boot->prepare_topology && plan->choice.topology.core0 == p->arch) {
+        int prepared = p->boot->prepare_topology(plan->choice.topology);
         if (prepared)
             return prepared;
     }
@@ -840,7 +840,7 @@ int sly_boot(const sly_port_t *p, sly_bcl_t *log, const sly_config_t *cfg, sly_s
     if (CONFIG_CFG_SIGNED && cfg && cfg->from_flash && cfg->version > hw_floor[SLY_FLOOR_CONFIG])
         sly_floor_raise(p, SLY_FLOOR_CONFIG, cfg->version);
     // two-stage: this stage 1 got as far as starting an image, so it works
-    if (p->stage1_slot)
+    if (p->boot->stage1_slot)
         sly_stage1_confirm(p);
     uint32_t wd = hdr->trial_timeout_ms ? hdr->trial_timeout_ms : CONFIG_TRIAL_MS;
     int rc;
@@ -852,30 +852,30 @@ int sly_boot(const sly_port_t *p, sly_bcl_t *log, const sly_config_t *cfg, sly_s
     } else if (hdr->load_type == SLY_LOAD_RAM) {
         rc = stage_ram(p, slot, hdr);
         if (rc == SLY_OK) {
-            if (CONFIG_TRIAL_WATCHDOG && plan->choice.trial && p->watchdog_arm)
-                p->watchdog_arm(wd);
+            if (CONFIG_TRIAL_WATCHDOG && plan->choice.trial && p->wdt->arm)
+                p->wdt->arm(wd);
             write_handoff(p, &log->cur, cfg, hdr, &plan->choice);
-            rc = p->launch_ram(hdr);
+            rc = p->boot->launch_ram(hdr);
         }
     } else {
-        if (CONFIG_TRIAL_WATCHDOG && plan->choice.trial && p->watchdog_arm)
-            p->watchdog_arm(wd);
+        if (CONFIG_TRIAL_WATCHDOG && plan->choice.trial && p->wdt->arm)
+            p->wdt->arm(wd);
         write_handoff(p, &log->cur, cfg, hdr, &plan->choice);
         const sly_slot_def_t *reg = &p->layout->slot[slot];
-        rc = p->launch(hdr, reg->offset, reg->size);
+        rc = p->boot->launch(hdr, reg->offset, reg->size);
     }
     // still here: it didn't start
-    if (p->watchdog_disarm)
-        p->watchdog_disarm();
+    if (p->wdt->disarm)
+        p->wdt->disarm();
     sly_bcl_rec_t r = log->cur;
     mark_bad(&r, slot, rc == SLY_E_CORRUPT ? SLY_BAD_HASH : SLY_BAD_LAUNCH);
     sly_bcl_commit(log, &r);
     return rc;
 }
 
-int sly_boot_ram(const sly_port_t *p, const sly_bcl_t *log, const sly_config_t *cfg, const sly_image_hdr_t *hdr,
+int sly_boot_ram(const sly_platform_t *p, const sly_bcl_t *log, const sly_config_t *cfg, const sly_image_hdr_t *hdr,
                 const char *args) {
-    if (!CONFIG_RAM_IMAGES || !p->ram_ptr || !p->launch_ram || hdr->load_type != SLY_LOAD_RAM)
+    if (!CONFIG_RAM_IMAGES || !p->boot->ram_ptr || !p->boot->launch_ram || hdr->load_type != SLY_LOAD_RAM)
         return SLY_E_UNSUPP;
     if (!startable(p, hdr) || (hdr->flags & SLY_IMG_F_STAGE1))
         return SLY_E_UNSUPP;
@@ -884,7 +884,7 @@ int sly_boot_ram(const sly_port_t *p, const sly_bcl_t *log, const sly_config_t *
     // optional anyone may upload an unsigned image, so a floor would only get
     // in the way of lab tools.)
     load_floors(p);
-    if (CONFIG_ANTI_ROLLBACK && p->require_signature && hdr->security_version < security_floor(&log->cur))
+    if (CONFIG_ANTI_ROLLBACK && p->trust->require_signature && hdr->security_version < security_floor(&log->cur))
         return SLY_E_REFUSED;
     sly_slot_info_t tmp;
     memset(&tmp, 0, sizeof(tmp));
@@ -898,7 +898,7 @@ int sly_boot_ram(const sly_port_t *p, const sly_bcl_t *log, const sly_config_t *
     }
     if (sly_image_check_sig(p, &tmp) != SLY_OK)
         return SLY_E_SIGNATURE;
-    const uint8_t *mem = p->ram_ptr(hdr->load_addr, hdr->payload_size);
+    const uint8_t *mem = p->boot->ram_ptr(hdr->load_addr, hdr->payload_size);
     if (!mem)
         return SLY_E_REFUSED;
     uint8_t got[32];
@@ -918,28 +918,28 @@ int sly_boot_ram(const sly_port_t *p, const sly_bcl_t *log, const sly_config_t *
     if (topo)
         return topo;
     /* A console RAM upload cannot survive a loader reboot. */
-    if (p->prepare_topology && c.topology.core0 == p->arch) {
-        topo = p->prepare_topology(c.topology);
+    if (p->boot->prepare_topology && c.topology.core0 == p->arch) {
+        topo = p->boot->prepare_topology(c.topology);
         if (topo)
             return topo;
     }
     set_args(&c, args);
-    if (p->stage1_slot)
+    if (p->boot->stage1_slot)
         sly_stage1_confirm(p);
     write_record(p, &log->cur, &tmp, false);
     write_handoff(p, &log->cur, cfg, hdr, &c);
-    return p->launch_ram(hdr);
+    return p->boot->launch_ram(hdr);
 }
 
 __attribute__((weak)) void sly_boot_progress(unsigned stage) {(void)stage;}
-void sly_main(const sly_port_t *p) {
+void sly_main(const sly_platform_t *p) {
     sly_boot_progress(1);
     // the key is read once per power-up: if nobody opens the console, the
     // normal boot goes ahead even while the key is still held
-    unsigned flags = p->button && p->button() ? SLY_F_MENU : 0;
+    unsigned flags = p->sys->button && p->sys->button() ? SLY_F_MENU : 0;
     // The CPU faulted while checking a slot last time (an ECC error or bus
     // fault on damaged flash): that image is bad, so the next pass falls back
-    int faulted = p->fault_slot ? p->fault_slot() : -1;
+    int faulted = p->sys->fault_slot ? p->sys->fault_slot() : -1;
     bool mailbox_read = false;      // the mailbox: read once per power-up, before the first decision
     for (;;) {
         static sly_bcl_t log;
@@ -972,10 +972,10 @@ void sly_main(const sly_port_t *p) {
         sly_decide(p, &log, &cfg, info, flags, &plan);
         flags &= ~SLY_F_MENU;
         flags |= SLY_F_AGAIN;        // a later decision this power-up (after the menu) counts no crash again
-        if (plan.choice.want_rom && p->reboot_rom) {
+        if (plan.choice.want_rom && p->sys->reboot_rom) {
             if (plan.base_dirty)
                 sly_bcl_commit(&log, &plan.base);
-            p->reboot_rom();
+            p->sys->reboot_rom();
         }
         if (plan.choice.want_menu || plan.choice.slot == SLY_SLOT_NONE) {
             if (plan.base_dirty)

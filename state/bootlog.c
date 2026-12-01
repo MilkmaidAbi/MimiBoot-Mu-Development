@@ -36,16 +36,16 @@ typedef struct {
     uint32_t next_off;          /* first never-written record position (or size: full) */
 } scan_t;
 
-static void scan_sector(const sly_port_t* p, int i, scan_t* out) {
+static void scan_sector(const sly_platform_t* p, int i, scan_t* out) {
     const sly_region_t* r = &p->layout->log[i];
     memset(out, 0, sizeof(*out));
     sly_bcl_sect_t sh;
-    if (p->flash_read(r->offset, &sh, sizeof(sh)) != SLY_OK || !sect_ok(&sh)) return;
+    if (sly_flash_read(p, r->offset, &sh, sizeof(sh)) != SLY_OK || !sect_ok(&sh)) return;
     out->generation = sh.generation;
     out->next_off = r->size;
     for (uint32_t off = REC; off + REC <= r->size; off += REC) {
         sly_bcl_rec_t rec;
-        if (p->flash_read(r->offset + off, &rec, sizeof(rec)) != SLY_OK) return;
+        if (sly_flash_read(p, r->offset + off, &rec, sizeof(rec)) != SLY_OK) return;
         if (blank(&rec, sizeof(rec))) { out->next_off = off; break; }
         // a torn record (bad CRC) is skipped, and its space stays used
         if (rec_ok(&rec) && (!out->valid || (int32_t)(rec.seq - out->newest.seq) > 0)) {
@@ -55,7 +55,7 @@ static void scan_sector(const sly_port_t* p, int i, scan_t* out) {
     }
 }
 
-int sly_bcl_load(sly_bcl_t* b, const sly_port_t* p) {
+int sly_bcl_load(sly_bcl_t* b, const sly_platform_t* p) {
     memset(b, 0, sizeof(*b));
     b->port = p;
     scan_t s[2];
@@ -78,7 +78,7 @@ int sly_bcl_load(sly_bcl_t* b, const sly_port_t* p) {
     return SLY_OK;
 }
 
-static int write_rec(const sly_port_t* p, uint32_t off, const void* rec) {
+static int write_rec(const sly_platform_t* p, uint32_t off, const void* rec) {
     // records are a fraction of a page: program the whole page, 0xFF elsewhere
     uint32_t page = p->layout->page_size;
     uint8_t buf[256];
@@ -86,11 +86,11 @@ static int write_rec(const sly_port_t* p, uint32_t off, const void* rec) {
     uint32_t base = off - off % page;
     memset(buf, 0xFF, page);
     memcpy(buf + (off - base), rec, REC);
-    return p->flash_program(base, buf, page);
+    return sly_flash_program(p, base, buf, page);
 }
 
 int sly_bcl_commit(sly_bcl_t* b, const sly_bcl_rec_t* next) {
-    const sly_port_t* p = b->port;
+    const sly_platform_t* p = b->port;
     sly_bcl_rec_t rec = *next;
     rec.magic = SLY_BCL_REC_MAGIC;
     rec.size = REC;
@@ -107,7 +107,7 @@ int sly_bcl_commit(sly_bcl_t* b, const sly_bcl_rec_t* next) {
         // is down the old sector (untouched) still holds the valid state.
         int to = b->sector < 0 ? 0 : 1 - b->sector;
         const sly_region_t* r = &p->layout->log[to];
-        int rc = p->flash_erase(r->offset, r->size);
+        int rc = sly_flash_erase(p, r->offset, r->size);
         if (rc != SLY_OK) return rc;
         sly_bcl_sect_t sh;
         memset(&sh, 0, sizeof(sh));

@@ -84,9 +84,9 @@ void sly_aes_clear(sly_aes_t* a);
 int  sly_enc_unwrap(sly_aes_t* a, const uint8_t* env, size_t n, const uint8_t priv[32]);
 
 /* ---- slots ------------------------------------------------------------------ */
-const char* sly_slot_name(const sly_port_t* p, int slot);            /* "a" "b" "g" "c" ... */
-int  sly_slot_parse(const sly_port_t* p, const char* s);             /* name -> index, -1 */
-int  sly_slot_role(const sly_port_t* p, int slot);
+const char* sly_slot_name(const sly_platform_t* p, int slot);            /* "a" "b" "g" "c" ... */
+int  sly_slot_parse(const sly_platform_t* p, const char* s);             /* name -> index, -1 */
+int  sly_slot_role(const sly_platform_t* p, int slot);
 
 /* What a slot holds. Foreign formats are described with a synthesized
  * sly_image_hdr_t (name, version, sha256 = the format's own digest, payload =
@@ -134,23 +134,23 @@ typedef struct {
 int sly_tlv_find(const uint8_t* area, size_t n, uint8_t type, size_t* at, size_t* len);
 
 /* foreign formats (kernel/formats.c); out->hdr is synthesized */
-int sly_mcuboot_probe(const sly_port_t* p, int slot, sly_slot_info_t* out);
+int sly_mcuboot_probe(const sly_platform_t* p, int slot, sly_slot_info_t* out);
 /* MCUboot direct-xip confirmation: the slot's image trailer has a valid magic
  * and image_ok set (Zephyr's boot_write_img_confirmed(), imgtool --confirm) */
-bool sly_mcuboot_confirmed(const sly_port_t* p, int slot);
-int sly_raw_probe(const sly_port_t* p, int slot, sly_slot_info_t* out);
+bool sly_mcuboot_confirmed(const sly_platform_t* p, int slot);
+int sly_raw_probe(const sly_platform_t* p, int slot, sly_slot_info_t* out);
 
-int  sly_image_read_header(const sly_port_t* p, int slot, sly_slot_info_t* out);
-int  sly_image_verify(const sly_port_t* p, int slot, sly_slot_info_t* info);   /* full SHA-256 of the payload */
-int  sly_image_check_sig(const sly_port_t* p, sly_slot_info_t* info);         /* SLY_OK, or SLY_E_SIGNATURE */
+int  sly_image_read_header(const sly_platform_t* p, int slot, sly_slot_info_t* out);
+int  sly_image_verify(const sly_platform_t* p, int slot, sly_slot_info_t* info);   /* full SHA-256 of the payload */
+int  sly_image_check_sig(const sly_platform_t* p, sly_slot_info_t* info);         /* SLY_OK, or SLY_E_SIGNATURE */
 void sly_image_seal(sly_image_hdr_t* h);                                      /* sets hdr_crc */
-int  sly_image_check_header(const sly_port_t* p, const sly_image_hdr_t* h, uint32_t room);
+int  sly_image_check_header(const sly_platform_t* p, const sly_image_hdr_t* h, uint32_t room);
 
 /* ---- protected rollback floors (state/store.c) -------------------------------- */
-int sly_floor_get(const sly_port_t* p, uint32_t out[SLY_FLOOR_COUNT]);     /* zeros (+SLY_E_UNSUPP) without a store */
-int sly_floor_raise(const sly_port_t* p, int which, uint32_t value);      /* never lowers; SLY_E_NOSPACE when full */
-int sly_store_count(const sly_port_t* p, int tag, uint32_t value);        /* entries with this tag and value */
-int sly_store_append(const sly_port_t* p, int tag, uint32_t value);       /* one more entry (SLY_STORE_S1_ATTEMPT) */
+int sly_floor_get(const sly_platform_t* p, uint32_t out[SLY_FLOOR_COUNT]);     /* zeros (+SLY_E_UNSUPP) without a store */
+int sly_floor_raise(const sly_platform_t* p, int which, uint32_t value);      /* never lowers; SLY_E_NOSPACE when full */
+int sly_store_count(const sly_platform_t* p, int tag, uint32_t value);        /* entries with this tag and value */
+int sly_store_append(const sly_platform_t* p, int tag, uint32_t value);       /* one more entry (SLY_STORE_S1_ATTEMPT) */
 
 /* ---- two-stage builds (kernel/stage0.c) ----------------------------------------
  * Stage 0 picks the stage 1 to run; stage 1 confirms itself once it works. */
@@ -160,11 +160,11 @@ typedef struct {
     bool trial;                 /* not confirmed yet: arm the watchdog, an attempt was recorded */
     sly_slot_info_t info;        /* its header and check results */
 } sly_stage0_choice_t;
-int  sly_stage0_choose(const sly_port_t* p, sly_stage0_choice_t* out);
-int  sly_stage1_confirm(const sly_port_t* p);                             /* stage 1: "I work" (idempotent) */
-int  sly_stage1_accepts(const sly_port_t* p, int slot, const sly_image_hdr_t* h);   /* slot role vs SLY_IMG_F_STAGE1 */
-int  sly_stage1_check_sig(const sly_port_t* p, sly_slot_info_t* info);     /* against the stage-1 keys only */
-int  sly_stage1_vectors_ok(const sly_port_t* p, int slot, const sly_image_hdr_t* h);  /* reset vector inside, as linked */
+int  sly_stage0_choose(const sly_platform_t* p, sly_stage0_choice_t* out);
+int  sly_stage1_confirm(const sly_platform_t* p);                             /* stage 1: "I work" (idempotent) */
+int  sly_stage1_accepts(const sly_platform_t* p, int slot, const sly_image_hdr_t* h);   /* slot role vs SLY_IMG_F_STAGE1 */
+int  sly_stage1_check_sig(const sly_platform_t* p, sly_slot_info_t* info);     /* against the stage-1 keys only */
+int  sly_stage1_vectors_ok(const sly_platform_t* p, int slot, const sly_image_hdr_t* h);  /* reset vector inside, as linked */
 
 /* ---- key revocation (REVOKE_KEYS) ----------------------------------------------------
  * A signing key (Ed25519 or P-256, image or stage-1 keys) named by its key_id can
@@ -172,8 +172,8 @@ int  sly_stage1_vectors_ok(const sly_port_t* p, int slot, const sly_image_hdr_t*
  *   Ed25519 over "MimiBoot revoke v1\0" || target[16] || key_id (LE)
  * It is recorded in the protected store and every signature check skips that
  * key from then on. Refused if no unrevoked key would be left in its keyring. */
-bool sly_key_revoked(const sly_port_t* p, uint32_t key_id);
-int  sly_key_revoke(const sly_port_t* p, uint32_t key_id, const uint8_t sig[64]);
+bool sly_key_revoked(const sly_platform_t* p, uint32_t key_id);
+int  sly_key_revoke(const sly_platform_t* p, uint32_t key_id, const uint8_t sig[64]);
 
 /* The slot whose image is being checked right now (SLY_SLOT_NONE otherwise):
  * a port's fault handler records it so the next boot can mark it bad. */
@@ -181,7 +181,7 @@ extern volatile uint8_t sly_checking_slot;
 
 /* ---- boot control log -------------------------------------------------------- */
 typedef struct {
-    const sly_port_t* port;
+    const sly_platform_t* port;
     sly_bcl_rec_t cur;           /* the current state */
     int sector;                 /* where the next record goes: 0 or 1 (-1: none yet) */
     uint32_t next_off;          /* offset of the next free record in that sector */
@@ -189,7 +189,7 @@ typedef struct {
     bool fresh;                 /* no valid log found: cur is the default state */
 } sly_bcl_t;
 
-int  sly_bcl_load(sly_bcl_t* b, const sly_port_t* p);
+int  sly_bcl_load(sly_bcl_t* b, const sly_platform_t* p);
 int  sly_bcl_commit(sly_bcl_t* b, const sly_bcl_rec_t* next);   /* append (compacts when full) */
 void sly_bcl_default(sly_bcl_rec_t* r);
 
@@ -211,7 +211,7 @@ void sly_bcl_default(sly_bcl_rec_t* r);
  * Kept in its own two flash sectors (seq + CRC, written atomically). Anything
  * that doesn't parse is ignored line by line; with nothing usable the
  * built-in config (ab, then golden) applies. Security settings are not
- * config keys: they are compiled in (sly_port_t.keys / require_signature).
+ * config keys: they are compiled in (sly_platform_t.keys / require_signature).
  */
 #define SLY_MAX_ENTRIES      8
 #define SLY_CFG_MAX          3840            /* text bytes */
@@ -236,22 +236,22 @@ typedef struct {
     int errors;                 /* lines that didn't parse */
 } sly_config_t;
 
-void sly_config_builtin(const sly_port_t* p, sly_config_t* c);
-int  sly_config_parse(const sly_port_t* p, const char* text, size_t len, sly_config_t* c, char* err, size_t errcap);
-int  sly_config_load(const sly_port_t* p, sly_config_t* c);
-int  sly_config_read_text(const sly_port_t* p, char* buf, size_t cap, uint32_t* seq);  /* length, or <0 */
-int  sly_config_save(const sly_port_t* p, const char* text, size_t len);               /* atomic; SLY_E_REFUSED with CFG_SIGNED */
-/* CONFIG_CFG_SIGNED: Ed25519 (a key from p->keys) over
+void sly_config_builtin(const sly_platform_t* p, sly_config_t* c);
+int  sly_config_parse(const sly_platform_t* p, const char* text, size_t len, sly_config_t* c, char* err, size_t errcap);
+int  sly_config_load(const sly_platform_t* p, sly_config_t* c);
+int  sly_config_read_text(const sly_platform_t* p, char* buf, size_t cap, uint32_t* seq);  /* length, or <0 */
+int  sly_config_save(const sly_platform_t* p, const char* text, size_t len);               /* atomic; SLY_E_REFUSED with CFG_SIGNED */
+/* CONFIG_CFG_SIGNED: Ed25519 (a key from p->trust->keys) over
  *   "MimiBoot config v1\0" || target[16] || version (u32 LE) || len (u32 LE) || SHA-256(text)
  * Refused unless the signature checks and version isn't below the config floor. */
-int  sly_config_save_signed(const sly_port_t* p, const char* text, size_t len, uint32_t version, const uint8_t sig[64]);
-int  sly_config_erase(const sly_port_t* p);                                            /* back to the built-in config */
-int sly_config_set_default(const sly_port_t*,const char*);
-int sly_config_validate_save(const sly_port_t*,const char*,size_t,char*,size_t);
+int  sly_config_save_signed(const sly_platform_t* p, const char* text, size_t len, uint32_t version, const uint8_t sig[64]);
+int  sly_config_erase(const sly_platform_t* p);                                            /* back to the built-in config */
+int sly_config_set_default(const sly_platform_t*,const char*);
+int sly_config_validate_save(const sly_platform_t*,const char*,size_t,char*,size_t);
 int sly_grub_translate(const char*,size_t,char*,size_t,char*,size_t);
-int sly_control_consume(const sly_port_t*,sly_bcl_rec_t*,const sly_config_t*,sly_topology_t*,int*);
+int sly_control_consume(const sly_platform_t*,sly_bcl_rec_t*,const sly_config_t*,sly_topology_t*,int*);
 /* Check a control request and store it into a log record in RAM (consumed like one from flash) */
-int sly_control_put(const sly_port_t* p, sly_bcl_rec_t* r, const sly_config_t* c, const sly_control_request_t* q);
+int sly_control_put(const sly_platform_t* p, sly_bcl_rec_t* r, const sly_config_t* c, const sly_control_request_t* q);
 struct sly_choice;
 void sly_control_requeue(sly_bcl_rec_t*,const sly_config_t*,const struct sly_choice*);
 int  sly_config_find(const sly_config_t* c, const char* name);                         /* name or number */
@@ -287,23 +287,23 @@ typedef struct {
  * (CRC, target, arch, rollback floor, signature, SHA-256) and say what to
  * boot. Writes nothing: the caller commits plan.boot right before launching
  * (or plan.base when stopping in the menu). */
-int sly_decide(const sly_port_t* p, const sly_bcl_t* log, const sly_config_t* cfg, sly_slot_info_t info[SLY_MAX_SLOTS],
+int sly_decide(const sly_platform_t* p, const sly_bcl_t* log, const sly_config_t* cfg, sly_slot_info_t info[SLY_MAX_SLOTS],
               unsigned flags, sly_plan_t* plan);
 
 /* The same for an entry / a slot picked by hand. args NULL = the entry's own.
  * force = boot even a BAD slot (it must still pass the hash and signature). */
-int sly_plan_entry(const sly_port_t* p, const sly_bcl_t* log, const sly_config_t* cfg, sly_slot_info_t info[SLY_MAX_SLOTS],
+int sly_plan_entry(const sly_platform_t* p, const sly_bcl_t* log, const sly_config_t* cfg, sly_slot_info_t info[SLY_MAX_SLOTS],
                   int entry, const char* args, sly_plan_t* plan);
-int sly_plan_slot(const sly_port_t* p, const sly_bcl_t* log, sly_slot_info_t info[SLY_MAX_SLOTS], int slot, bool force,
+int sly_plan_slot(const sly_platform_t* p, const sly_bcl_t* log, sly_slot_info_t info[SLY_MAX_SLOTS], int slot, bool force,
                  const char* args, sly_plan_t* plan);
 
 /* Commit plan.boot, write the handoff, launch. Returns only if the launch
  * failed (the slot is then marked bad). */
-int sly_boot(const sly_port_t* p, sly_bcl_t* log, const sly_config_t* cfg, sly_slot_info_t info[SLY_MAX_SLOTS], const sly_plan_t* plan);
+int sly_boot(const sly_platform_t* p, sly_bcl_t* log, const sly_config_t* cfg, sly_slot_info_t info[SLY_MAX_SLOTS], const sly_plan_t* plan);
 
 /* The whole bootloader. Doesn't return on hardware (the simulator's launch
  * "returns" by longjmp). */
-void sly_main(const sly_port_t* p);
+void sly_main(const sly_platform_t* p);
 
 /* ---- receiving images (console upload, OTA from a running app) -------------------
  *
@@ -334,7 +334,7 @@ typedef struct {
 int sly_recv(const sly_recv_t* r, sly_image_hdr_t* hdr_out);
 
 /* the flash-slot sink (ctx = sly_slot_sink_t*) */
-typedef struct { const sly_port_t* p; int slot; sly_image_hdr_t hdr; } sly_slot_sink_t;
+typedef struct { const sly_platform_t* p; int slot; sly_image_hdr_t hdr; } sly_slot_sink_t;
 int sly_sink_slot_check(void* ctx, const sly_image_hdr_t* hdr);     /* begin without the erase */
 int sly_sink_slot_begin(void* ctx, const sly_image_hdr_t* hdr);
 int sly_sink_slot_data(void* ctx, uint32_t off, const void* d, size_t n);
@@ -343,35 +343,35 @@ int sly_sink_slot_tlvs(void* ctx);           /* after an erase of your own: the 
 
 /* Start an image that is already in RAM at hdr->load_addr and checked
  * (console `ramboot`): signature + hash re-checked, handoff, launch. */
-int sly_boot_ram(const sly_port_t* p, const sly_bcl_t* log, const sly_config_t* cfg, const sly_image_hdr_t* hdr, const char* args);
+int sly_boot_ram(const sly_platform_t* p, const sly_bcl_t* log, const sly_config_t* cfg, const sly_image_hdr_t* hdr, const char* args);
 
 /* ---- mcumgr / SMP over the console (proto/smp.c, CONFIG_SMP) -----------------------
  * The console calls this for each line that starts with an SMP marker (0x06 0x09
  * first, 0x04 0x14 continuation), with the two marker bytes already read. It reads
  * the rest of the line; when a packet is complete it runs it and replies. */
-void sly_smp_frame(const sly_port_t* p, sly_bcl_t* log, bool locked, bool first);
+void sly_smp_frame(const sly_platform_t* p, sly_bcl_t* log, bool locked, bool first);
 
 /* ---- console ---------------------------------------------------------------------- */
 /* Boot menu + command line. Returns when the caller should decide again;
  * boots directly when the user picks something. */
-void sly_console(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slot_info_t info[SLY_MAX_SLOTS], const sly_plan_t* plan);
-void sly_printf(const sly_port_t* p, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
+void sly_console(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slot_info_t info[SLY_MAX_SLOTS], const sly_plan_t* plan);
+void sly_printf(const sly_platform_t* p, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
 
 /* The menu sly_main shows when it stops: the text console by default. A port
  * can override it with its own UI by setting sly_menu_override (the watch
  * variant registers a graphical LCD menu: port/rp2350/sly_watch.c +
  * core/sly_gfx.c). Left NULL, sly_menu falls back to the text console. A
  * function pointer, not a weak symbol, so it works on every host too. */
-typedef void (*sly_menu_fn)(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg,
+typedef void (*sly_menu_fn)(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg,
                            sly_slot_info_t info[SLY_MAX_SLOTS], const sly_plan_t* plan);
 extern sly_menu_fn sly_menu_override;
-void sly_menu(const sly_port_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slot_info_t info[SLY_MAX_SLOTS], const sly_plan_t* plan);
+void sly_menu(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg, sly_slot_info_t info[SLY_MAX_SLOTS], const sly_plan_t* plan);
 
 /* ---- writing images ----------------------------------------------------------------- */
-int sly_slot_erase(const sly_port_t* p, int slot, uint32_t bytes);          /* header sector + bytes of payload */
-int sly_slot_write(const sly_port_t* p, int slot, uint32_t payload_off, const void* data, size_t len);
-int sly_slot_write_header(const sly_port_t* p, int slot, const sly_image_hdr_t* hdr);
-int sly_slot_write_lms(const sly_port_t* p, int slot, const uint8_t* sig, size_t len);   /* into the erased header sector */
+int sly_slot_erase(const sly_platform_t* p, int slot, uint32_t bytes);          /* header sector + bytes of payload */
+int sly_slot_write(const sly_platform_t* p, int slot, uint32_t payload_off, const void* data, size_t len);
+int sly_slot_write_header(const sly_platform_t* p, int slot, const sly_image_hdr_t* hdr);
+int sly_slot_write_lms(const sly_platform_t* p, int slot, const uint8_t* sig, size_t len);   /* into the erased header sector */
 
 /* ---- handoff and mailbox (sly_handoff_size(): include/sly/platform.h) --------------------------- */
 /* kernel/mailbox.c: read (and clear) the mailbox the last image left, once per power-up,
@@ -380,10 +380,10 @@ int sly_slot_write_lms(const sly_port_t* p, int slot, const uint8_t* sig, size_t
  * (version 0: none). sly_mailbox_crashed(): it ended in a panic or a fault (a strike). */
 extern sly_end_t sly_last_end;
 extern sly_control_request_t sly_mailbox_next;
-void sly_mailbox_take(const sly_port_t* p, const sly_bcl_rec_t* log);
+void sly_mailbox_take(const sly_platform_t* p, const sly_bcl_rec_t* log);
 bool sly_mailbox_crashed(void);
-uint64_t sly_handoff_features(const sly_port_t* p);
-void sly_handoff_build(const sly_port_t* p, const sly_bcl_rec_t* log, const sly_config_t* cfg, const sly_image_hdr_t* hdr,
+uint64_t sly_handoff_features(const sly_platform_t* p);
+void sly_handoff_build(const sly_platform_t* p, const sly_bcl_rec_t* log, const sly_config_t* cfg, const sly_image_hdr_t* hdr,
                       const sly_choice_t* c, sly_handoff_t* out);
 
 #endif

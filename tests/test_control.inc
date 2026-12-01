@@ -8,7 +8,7 @@ static sly_control_request_t request(unsigned action){sly_control_request_t q={0
 static void submit_reboot(void*v){sly_control_reboot(&sim_port,v);}
 static void test_control_ext(void){
  printf("Komorebi: GRUB grammar, OS control, stable IDs, CPU pairs, fault injection\n");
- sim_reset();sim_port.arch=SLY_ARCH_ARM;sim_port.capabilities=test_caps;sim_port.prepare_topology=test_prepare;
+ sim_reset();sim_port.arch=SLY_ARCH_ARM;sim_boot.capabilities=test_caps;sim_boot.prepare_topology=test_prepare;
  ctl_test_caps=SLY_CAP_CONTROL|SLY_CAP_CONFIG|SLY_CAP_ARM|SLY_CAP_RAM|SLY_CAP_XIP;
  const char*cfg="set default=mainos\nset timeout=5\nmenuentry mainos \"Main OS\" {\n slot ab\n topology arm arm\n args init=/sbin/init\n}\nmenuentry rescue \"Recovery\" {\n slot g\n}\n";
  sly_config_t c;char err[128];
@@ -69,5 +69,5 @@ static void test_control_ext(void){
  for(uint32_t cut=1;cut<=count;cut++){memcpy(sim_flash,saved,sizeof saved);sim.ops=0;sim.cut_at=cut;sim_guard(submit_reboot,&q);sim.cut_at=0;sly_bcl_load(&b,&sim_port);sly_topology_t top;int action=-1;sly_config_load(&sim_port,&c);int rc=sly_control_consume(&sim_port,&b.cur,&c,&top,&action);CHECK(rc==1&&(action==SLY_CONTROL_MENU||action==SLY_CONTROL_CONFIG),"request power cut %lu recovers old or new",(unsigned long)cut);}
  memcpy(sim_flash,saved,sizeof saved);sim.fail_writes=true;CHECK(sim_guard(submit_reboot,&q)!=SIM_REBOOT,"failed request commit never reboots");sim.fail_writes=false;
  CHECK(sizeof(sly_handoff_t)==SLY_HANDOFF_V2_SIZE&&offsetof(sly_handoff_t,crc)==156&&SLY_HANDOFF_V1_SIZE==160&&sizeof(sly_bcl_rec_t)==256,"legacy disk layout and the v1 handoff prefix retained");
- sim_port.capabilities=NULL;sim_port.prepare_topology=NULL;sim_reset();
+ sim_boot.capabilities=NULL;sim_boot.prepare_topology=NULL;sim_reset();
 }

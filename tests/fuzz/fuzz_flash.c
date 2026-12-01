@@ -73,7 +73,7 @@ int LLVMFuzzerTestOneInput(const uint8_t* d, size_t n) {
     sim.out_len = 0;
     sim_two_stage((d[0] & 4) != 0, NULL);
     sim_store_two((d[0] & 8) != 0);
-    sim_port.require_signature = (d[0] & 2) != 0;
+    sim_trust.require_signature = (d[0] & 2) != 0;
     sim_lms((d[0] & 16) ? lms_public : NULL, NULL);     // bit 4: LMS keys (signatures read from slot header sectors)
     size_t i = 1;
     mailbox = (d[0] & 32) != 0;
@@ -124,6 +124,6 @@ int LLVMFuzzerTestOneInput(const uint8_t* d, size_t n) {
     sim_guard(decide, NULL);
     sim_two_stage(false, NULL);
     sim_store_two(false);
-    sim_port.require_signature = false;
+    sim_trust.require_signature = false;
     return 0;
 }

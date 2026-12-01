@@ -52,9 +52,9 @@ static void packet(const uint8_t* m, size_t n) {
 static void run(void* ctx) {
     (void)ctx;
     for (;;) {
-        int c = sim_port.getc(10);
+        int c = sim_console.getc(10);
         if (c == 0x06 || c == 0x04) {
-            int d = sim_port.getc(10);
+            int d = sim_console.getc(10);
             sly_smp_frame(&sim_port, &log_, locked, c == 0x06 && d == 0x09);
         }
     }
@@ -80,7 +80,7 @@ int LLVMFuzzerTestOneInput(const uint8_t* d, size_t n) {
         sly_sha256_final(&s, dev_key);
         keyed = true;
     }
-    sim_port.enc_key = (d[0] & 8) ? dev_key : NULL;
+    sim_trust.enc_key = (d[0] & 8) ? dev_key : NULL;
     sim_lms((d[0] & 16) ? lms_public : NULL, NULL);     // bit 4: the board has gen_signed's LMS key
     sly_bcl_load(&log_, &sim_port);
     sn = 0;

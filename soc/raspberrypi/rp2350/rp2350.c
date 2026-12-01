@@ -269,6 +269,15 @@ static int f_hash(uint32_t off, uint32_t len, uint8_t out[32]) {
 
 static int f_hash_mem(const void *p, uint32_t len, uint8_t out[32]) { return sha_hw(p, len, out); }
 
+// the QSPI flash as a device (with the SHA-256 engine), and the build's keys
+static int fd_read(const sly_flash_t *f, uint32_t off, void *buf, size_t n) { (void)f; return f_read(off, buf, n); }
+static int fd_erase(const sly_flash_t *f, uint32_t off, size_t n) { (void)f; return f_erase(off, n); }
+static int fd_program(const sly_flash_t *f, uint32_t off, const void *b, size_t n) { (void)f; return f_program(off, b, n); }
+static int fd_hash(const sly_flash_t *f, uint32_t off, uint32_t len, uint8_t out[32]) { (void)f; return f_hash(off, len, out); }
+static const sly_flash_t qspi_flash = {.name = "qspi", .read = fd_read, .erase = fd_erase, .program = fd_program,
+                                       .hash = fd_hash, .xip_base = XIP_BASE};
+static const sly_trust_t trust = {.keys = KEYRING, .lms_keys = LMS_RING, .require_signature = CONFIG_REQUIRE_SIGNATURE};
+
 static uint32_t f_time(void) { return to_ms_since_boot(get_absolute_time()); }
 
 static uint32_t f_cause(void) {
@@ -573,38 +582,16 @@ static const char *f_reason(void) {
     return c & SLY_RESET_WATCHDOG ? "watchdog reset" : c & SLY_RESET_SOFT ? "reboot" : "power-on / reset";
 }
 
-const sly_port_t sly_rp2350_port = {
-    .capabilities = loader_caps,
-#ifndef SLY_RP2350_CLIENT
-    .prepare_topology = loader_prepare,
-#endif
-    .name = "rp2350",
-    .target = SLY_RP2350_TARGET,
-    .layout = &layout,
-    .arch = MY_ARCH,
-    .keys = KEYRING, .lms_keys = LMS_RING,
-    .require_signature = CONFIG_REQUIRE_SIGNATURE,
-    .flash_read = f_read,
-    .flash_erase = f_erase,
-    .flash_program = f_program,
-    .hash_flash = f_hash,
-    .hash_mem = f_hash_mem,
-    .can_start = f_can_start,
-    .launch = f_launch,
-    .ram_ptr = f_ram_ptr,
-    .launch_ram = f_launch_ram,
-    .switch_arch = SWITCH_ARCH,
-    .time_ms = f_time,
-    .watchdog_arm = f_wdt,
-    .watchdog_disarm = f_wdt_off,
-    .button = f_button,
-    .console_open = f_console_open,
-    .getc = f_getc,
-    .write = f_write,
-    .reboot = f_reboot,
-    .reboot_rom = f_rom,
-    .reset_cause = f_cause,
-    .reset_reason = f_reason,
+static const sly_console_t console = {.open = f_console_open, .getc = f_getc, .write = f_write};
+static const sly_watchdog_t wdt = {.arm = f_wdt, .disarm = f_wdt_off};
+static const sly_sys_t sys = {.time_ms = f_time, .reboot = f_reboot, .reboot_rom = f_rom, .reset_cause = f_cause,
+                              .reset_reason = f_reason, .button = f_button};
+static const sly_boot_t boot = {.can_start = f_can_start, .launch = f_launch, .ram_ptr = f_ram_ptr,
+                                .launch_ram = f_launch_ram, .hash_mem = f_hash_mem, .switch_arch = SWITCH_ARCH,
+                                .capabilities = loader_caps, .prepare_topology = loader_prepare};
+const sly_platform_t sly_rp2350_port = {
+    .name = "rp2350", .target = SLY_RP2350_TARGET, .arch = MY_ARCH, .layout = &layout,
+    .trust = &trust, .flash = &qspi_flash, .console = &console, .wdt = &wdt, .sys = &sys, .boot = &boot,
 };
 
 #else
@@ -632,26 +619,12 @@ static void f_reboot(void) {
         tight_loop_contents();
 }
 
-const sly_port_t sly_rp2350_port = {
-    .capabilities = loader_caps,
-#ifndef SLY_RP2350_CLIENT
-    .prepare_topology = loader_prepare,
-#endif
-    .name = "rp2350",
-    .target = SLY_RP2350_TARGET,
-    .layout = &layout,
-    .arch = MY_ARCH,
-    .keys = KEYRING, .lms_keys = LMS_RING,
-    .require_signature = CONFIG_REQUIRE_SIGNATURE,
-    .flash_read = f_read,
-    .flash_erase = f_erase,
-    .flash_program = f_program,
-    .hash_flash = f_hash,
-    .hash_mem = f_hash_mem,
-    .time_ms = f_time,
-    .reboot = f_reboot,
-    .reset_cause = f_cause,
-    .self_slot = f_self,
+static const sly_sys_t sys = {.time_ms = f_time, .reboot = f_reboot, .reset_cause = f_cause};
+static const sly_boot_t boot = {.hash_mem = f_hash_mem, .capabilities = loader_caps, .self_slot = f_self};
+const sly_platform_t sly_rp2350_port = {
+    .name = "rp2350", .target = SLY_RP2350_TARGET, .arch = MY_ARCH, .layout = &layout,
+    .trust = &trust, .flash = &qspi_flash, .console = &sly_console_none, .wdt = &sly_watchdog_none,
+    .sys = &sys, .boot = &boot,
 };
 
 #endif

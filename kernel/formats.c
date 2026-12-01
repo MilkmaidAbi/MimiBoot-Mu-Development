@@ -22,7 +22,7 @@
 #include "sly/kernel.h"
 #include <string.h>
 
-__attribute__((unused)) static void copy_target(sly_image_hdr_t* x, const sly_port_t* p) {
+__attribute__((unused)) static void copy_target(sly_image_hdr_t* x, const sly_platform_t* p) {
     for (size_t i = 0; i < sizeof x->target && p->target[i]; i++) x->target[i] = p->target[i];
 }
 
@@ -73,30 +73,30 @@ static bool der_to_raw(const uint8_t* d, uint32_t n, uint8_t out[64]) {
 }
 
 // Walk one TLV area: [off] = {u16 magic, u16 total incl. this info}, then {u16 type, u16 len, data}...
-static int walk(const sly_port_t* p, uint32_t base, uint32_t room, uint32_t off, uint16_t magic, uint32_t* total, tlvs_t* t) {
+static int walk(const sly_platform_t* p, uint32_t base, uint32_t room, uint32_t off, uint16_t magic, uint32_t* total, tlvs_t* t) {
     uint8_t b[4];
-    if (off + 4 > room || p->flash_read(base + off, b, 4) != SLY_OK) return SLY_E_CORRUPT;
+    if (off + 4 > room || sly_flash_read(p, base + off, b, 4) != SLY_OK) return SLY_E_CORRUPT;
     if (le16(b) != magic) return SLY_E_CORRUPT;
     uint32_t tot = le16(b + 2);
     if (tot < 4 || tot > MCUBOOT_TLV_MAX || off + tot > room) return SLY_E_CORRUPT;
     *total = tot;
     for (uint32_t at = off + 4; at < off + tot;) {
-        if (at + 4 > off + tot || p->flash_read(base + at, b, 4) != SLY_OK) return SLY_E_CORRUPT;
+        if (at + 4 > off + tot || sly_flash_read(p, base + at, b, 4) != SLY_OK) return SLY_E_CORRUPT;
         uint16_t type = le16(b), len = le16(b + 2);
         at += 4;
         if (at + len > off + tot) return SLY_E_CORRUPT;
-        if (type == TLV_SHA256 && len == 32) { if (p->flash_read(base + at, t->sha256, 32)) return SLY_E_IO; t->sha = true; }
-        else if (type == TLV_ED25519 && len == 64) { if (p->flash_read(base + at, t->sig64, 64)) return SLY_E_IO; t->sig = true; }
+        if (type == TLV_SHA256 && len == 32) { if (sly_flash_read(p, base + at, t->sha256, 32)) return SLY_E_IO; t->sha = true; }
+        else if (type == TLV_ED25519 && len == 64) { if (sly_flash_read(p, base + at, t->sig64, 64)) return SLY_E_IO; t->sig = true; }
         else if (type == TLV_ECDSA_SIG && len >= 8 && len <= 72 && !t->sig) {
             uint8_t der[72];
-            if (p->flash_read(base + at, der, len)) return SLY_E_IO;
+            if (sly_flash_read(p, base + at, der, len)) return SLY_E_IO;
             if (der_to_raw(der, len, t->sig64)) t->sig = t->ecdsa = true;
         }
         else if (type == TLV_SIG_PURE) t->pure = true;
         else if (type >= TLV_ENC_FIRST && type <= TLV_ENC_LAST) t->enc = true;
         else if (type == TLV_SEC_CNT && len == 4) {
             uint8_t v[4];
-            if (p->flash_read(base + at, v, 4)) return SLY_E_IO;
+            if (sly_flash_read(p, base + at, v, 4)) return SLY_E_IO;
             t->sec_cnt = le32(v);
             t->have_sec = true;
         }
@@ -105,12 +105,12 @@ static int walk(const sly_port_t* p, uint32_t base, uint32_t room, uint32_t off,
     return SLY_OK;
 }
 
-int sly_mcuboot_probe(const sly_port_t* p, int slot, sly_slot_info_t* out) {
+int sly_mcuboot_probe(const sly_platform_t* p, int slot, sly_slot_info_t* out) {
     memset(out, 0, sizeof(*out));
     if (slot < 0 || slot >= p->layout->n_slots) return SLY_E_BADARG;
     const sly_slot_def_t* r = &p->layout->slot[slot];
     uint8_t h[32];
-    if (p->flash_read(r->offset, h, sizeof h) != SLY_OK) return SLY_E_IO;
+    if (sly_flash_read(p, r->offset, h, sizeof h) != SLY_OK) return SLY_E_IO;
     if (le32(h) != MCUBOOT_MAGIC) return SLY_E_CORRUPT;
     uint32_t load = le32(h + 4), hdr_size = le16(h + 8), prot = le16(h + 10), img = le32(h + 12), flags = le32(h + 16);
     if (hdr_size < 32 || img == 0 || hdr_size > r->size || img > r->size - hdr_size) return SLY_E_CORRUPT;
@@ -156,41 +156,41 @@ int sly_mcuboot_probe(const sly_port_t* p, int slot, sly_slot_info_t* out) {
  *   image_ok  at ALIGN_DOWN(slot_size - 16 - align, align): 0x01 = confirmed
  * In direct-xip mode (what MimiBoot's in-place A/B slots are) a Zephyr app
  * confirms itself by setting image_ok in its own slot. */
-bool sly_mcuboot_confirmed(const sly_port_t* p, int slot) {
+bool sly_mcuboot_confirmed(const sly_platform_t* p, int slot) {
     static const uint8_t magic8[16] = { 0x77, 0xc2, 0x95, 0xf3, 0x60, 0xd2, 0xef, 0x7f,
                                         0x35, 0x52, 0x50, 0x0f, 0x2c, 0xb6, 0x79, 0x80 };
     static const uint8_t magic14[14] = { 0x2d, 0xe1, 0x5d, 0x29, 0x41, 0x0b, 0x8d, 0x77, 0x67, 0x9c, 0x11, 0x0f, 0x1f, 0x8a };
     if (slot < 0 || slot >= p->layout->n_slots) return false;
     const sly_slot_def_t* r = &p->layout->slot[slot];
     uint8_t m[16], ok;
-    if (r->size < 64 || p->flash_read(r->offset + r->size - 16, m, 16) != SLY_OK) return false;
+    if (r->size < 64 || sly_flash_read(p, r->offset + r->size - 16, m, 16) != SLY_OK) return false;
     uint32_t align;
     if (!memcmp(m, magic8, 16)) align = 8;
     else if (!memcmp(m + 2, magic14, 14)) align = le16(m);
     else return false;
     if (align < 1 || align > 512 || (align & (align - 1))) return false;    // a power of two, or not a trailer
     uint32_t ok_off = (r->size - 16 - align) / align * align;
-    return p->flash_read(r->offset + ok_off, &ok, 1) == SLY_OK && ok == 0x01;
+    return sly_flash_read(p, r->offset + ok_off, &ok, 1) == SLY_OK && ok == 0x01;
 }
 
 #else
-int sly_mcuboot_probe(const sly_port_t* p, int slot, sly_slot_info_t* out) { (void)p; (void)slot; (void)out; return SLY_E_UNSUPP; }
-bool sly_mcuboot_confirmed(const sly_port_t* p, int slot) { (void)p; (void)slot; return false; }
+int sly_mcuboot_probe(const sly_platform_t* p, int slot, sly_slot_info_t* out) { (void)p; (void)slot; (void)out; return SLY_E_UNSUPP; }
+bool sly_mcuboot_confirmed(const sly_platform_t* p, int slot) { (void)p; (void)slot; return false; }
 #endif
 
 #if CONFIG_IMG_RAW
-int sly_raw_probe(const sly_port_t* p, int slot, sly_slot_info_t* out) {
+int sly_raw_probe(const sly_platform_t* p, int slot, sly_slot_info_t* out) {
     memset(out, 0, sizeof(*out));
     if (slot < 0 || slot >= p->layout->n_slots) return SLY_E_BADARG;
     const sly_slot_def_t* r = &p->layout->slot[slot];
     uint32_t v[2];
-    if (r->size < 1024 || p->flash_read(r->offset, v, sizeof v) != SLY_OK) return SLY_E_IO;
+    if (r->size < 1024 || sly_flash_read(p, r->offset, v, sizeof v) != SLY_OK) return SLY_E_IO;
     // initial SP: word aligned, not blank; reset vector: a Thumb address, not blank
     if (v[0] == 0xFFFFFFFFu || v[0] == 0 || (v[0] & 3) || v[1] == 0xFFFFFFFFu || !(v[1] & 1)) return SLY_E_CORRUPT;
     uint8_t buf[256];
     uint32_t c1 = 0, c4 = 0;
     for (uint32_t done = 0; done < 4096 && done < r->size; done += sizeof buf) {
-        if (p->flash_read(r->offset + done, buf, sizeof buf) != SLY_OK) return SLY_E_IO;
+        if (sly_flash_read(p, r->offset + done, buf, sizeof buf) != SLY_OK) return SLY_E_IO;
         if (done < 1024) c1 = sly_crc32(c1, buf, sizeof buf);
         c4 = sly_crc32(c4, buf, sizeof buf);
     }
@@ -213,5 +213,5 @@ int sly_raw_probe(const sly_port_t* p, int slot, sly_slot_info_t* out) {
     return SLY_OK;
 }
 #else
-int sly_raw_probe(const sly_port_t* p, int slot, sly_slot_info_t* out) { (void)p; (void)slot; (void)out; return SLY_E_UNSUPP; }
+int sly_raw_probe(const sly_platform_t* p, int slot, sly_slot_info_t* out) { (void)p; (void)slot; (void)out; return SLY_E_UNSUPP; }
 #endif

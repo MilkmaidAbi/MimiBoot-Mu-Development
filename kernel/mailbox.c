@@ -12,13 +12,13 @@
  *
  * Without a mailbox, the reset hardware is all there is to go on: power-on,
  * watchdog, or a soft reset nobody explained. Only ports whose RAM survives a
- * reset (port->retains_ram) look at all.
+ * reset (port->sys->retains_ram) look at all.
  */
 #include "sly/kernel.h"
 #include <string.h>
 
 #if !CONFIG_OS_HOOKS
-void sly_mailbox_take(const sly_port_t* p, const sly_bcl_rec_t* log) { (void)p; (void)log; }
+void sly_mailbox_take(const sly_platform_t* p, const sly_bcl_rec_t* log) { (void)p; (void)log; }
 bool sly_mailbox_crashed(void) { return false; }
 #else
 
@@ -27,7 +27,7 @@ sly_control_request_t sly_mailbox_next;
 static bool crashed;
 
 // The mailbox in one slot's image's buffer, if that image left one
-static bool take_from(const sly_port_t* p, int slot, sly_mailbox_t* m) {
+static bool take_from(const sly_platform_t* p, int slot, sly_mailbox_t* m) {
     sly_slot_info_t in;
     sly_checking_slot = (uint8_t)slot;                   // a fault reading it is this slot's flash
     int rc = sly_image_read_header(p, slot, &in);
@@ -35,7 +35,7 @@ static bool take_from(const sly_port_t* p, int slot, sly_mailbox_t* m) {
     if (rc != SLY_OK || in.fmt != SLY_FMT_NATIVE) return false;
     const sly_image_hdr_t* h = &in.hdr;
     if (!h->handoff_addr || h->handoff_size < SLY_HANDOFF_V2_SIZE) return false;     // no room for one there
-    volatile sly_mailbox_t* ram = p->ram_ptr(h->handoff_addr, sizeof(*m));
+    volatile sly_mailbox_t* ram = p->boot->ram_ptr(h->handoff_addr, sizeof(*m));
     if (!ram || ram->magic != SLY_MAILBOX_MAGIC) return false;
     memcpy(m, (const void*)ram, sizeof(*m));
     if (m->image_id != sly_image_id(h)) return false;   // another image's (at the same address): not this one's to take
@@ -46,19 +46,19 @@ static bool take_from(const sly_port_t* p, int slot, sly_mailbox_t* m) {
 
 // The image that ran last left it: the log says which. When the log doesn't know
 // (a board whose log couldn't be written), every slot's image is asked.
-static bool take(const sly_port_t* p, const sly_bcl_rec_t* log, sly_mailbox_t* m) {
-    if (!p->ram_ptr || !p->retains_ram) return false;
+static bool take(const sly_platform_t* p, const sly_bcl_rec_t* log, sly_mailbox_t* m) {
+    if (!p->boot->ram_ptr || !p->sys->retains_ram) return false;
     if (log->last_slot < p->layout->n_slots) return take_from(p, log->last_slot, m);
     for (int s = 0; s < p->layout->n_slots; s++)
         if (take_from(p, s, m)) return true;
     return false;
 }
 
-void sly_mailbox_take(const sly_port_t* p, const sly_bcl_rec_t* log) {
+void sly_mailbox_take(const sly_platform_t* p, const sly_bcl_rec_t* log) {
     memset(&sly_last_end, 0, sizeof(sly_last_end));
     memset(&sly_mailbox_next, 0, sizeof(sly_mailbox_next));
     crashed = false;
-    uint32_t cause = p->reset_cause ? p->reset_cause() : 0;
+    uint32_t cause = p->sys->reset_cause ? p->sys->reset_cause() : 0;
     sly_mailbox_t m;
     if (take(p, log, &m)) {
         sly_last_end = m.end;

@@ -9,6 +9,6 @@
 
 #define SLY_RP2350_TARGET "rp2350"
 
-extern const sly_port_t sly_rp2350_port;
+extern const sly_platform_t sly_rp2350_port;
 
 #endif

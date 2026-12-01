@@ -21,6 +21,7 @@ if(NOT TARGET mimiboot_client)
         ${_MB}/crypto/lms.c
         ${_MB}/state/store.c
         ${_MB}/kernel/formats.c
+        ${_MB}/kernel/platform.c
         ${_MB}/client/sly_client.c
         ${_MB}/client/sly_ctl.c
     )

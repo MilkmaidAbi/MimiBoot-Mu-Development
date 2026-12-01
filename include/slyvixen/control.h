@@ -40,10 +40,10 @@ typedef struct {
     char entry[16];
     char args[96];
 } sly_control_request_t;
-struct sly_port;
-uint32_t sly_control_caps(const struct sly_port *);
-int sly_topology_validate(const struct sly_port *, sly_topology_t);
-int sly_topology_resolve(const struct sly_port *, sly_topology_t, uint8_t image_arch, sly_topology_t *);
-int sly_control_submit(const struct sly_port *, const sly_control_request_t *);
-int sly_control_reboot(const struct sly_port *, const sly_control_request_t *);
+struct sly_platform;
+uint32_t sly_control_caps(const struct sly_platform *);
+int sly_topology_validate(const struct sly_platform *, sly_topology_t);
+int sly_topology_resolve(const struct sly_platform *, sly_topology_t, uint8_t image_arch, sly_topology_t *);
+int sly_control_submit(const struct sly_platform *, const sly_control_request_t *);
+int sly_control_reboot(const struct sly_platform *, const sly_control_request_t *);
 #endif

@@ -164,7 +164,8 @@ static void test_empty(void) {
 }
 
 // 1 KB erase pages (STM32F103): slots that aren't a multiple of the core's 4 KB sector_size
-static int erase_1k(uint32_t off, size_t len) {
+static int erase_1k(const sly_flash_t* f, uint32_t off, size_t len) {
+    (void)f;
     if (off % 1024 || len % 1024 || off + len > SIM_FLASH_SIZE) return SLY_E_BADARG;
     memset(sim_flash + off, 0xFF, len);
     return SLY_OK;
@@ -175,9 +176,11 @@ static void test_odd_slot_size(void) {
     sim_reset();
     sly_layout_t lay = *sim_port.layout;
     lay.slot[0].size = 0x9800;                       // 38 KB, as on a Nucleo-F103RB with a 48 KB bootloader
-    sly_port_t p = sim_port;
+    sly_platform_t p = sim_port;
     p.layout = &lay;
-    p.flash_erase = erase_1k;
+    sly_flash_t fl = *sim_port.flash;
+    fl.erase = erase_1k;
+    p.flash = &fl;
     uint32_t end = lay.slot[0].offset + lay.slot[0].size;
     memset(sim_flash + lay.slot[0].offset, 0x00, lay.slot[0].size + 4096);
     CHECK(sly_slot_erase(&p, 0, lay.slot[0].size - SLY_IMG_PAYLOAD_OFF) == SLY_OK, "the largest payload that fits");
@@ -391,9 +394,9 @@ static void test_protected_floors(void) {
     sly_bcl_load(&lg, &sim_port);
     sly_config_t cfg;
     sly_config_builtin(&sim_port, &cfg);
-    sim_port.require_signature = true;
+    sim_trust.require_signature = true;
     CHECK(sly_boot_ram(&sim_port, &lg, &cfg, &ram, "") == SLY_E_REFUSED, "signatures required: RAM image below the floor refused");
-    sim_port.require_signature = false;
+    sim_trust.require_signature = false;
 
     printf("protected floors: golden\n");
     sim_reset();
@@ -449,7 +452,7 @@ static void test_protected_floors(void) {
     sim.floor_locked = false;
 
     sim_reset();
-    sim_port.floor = NULL;
+    sim_port.store = NULL;
     install_raw(SLY_SLOT_A, "app", SLY_VERSION(1, 0, 0), 4, 1, 30000);
     boot();
     app_confirms();
@@ -510,10 +513,10 @@ static void test_fault_hardening(void) {
     // required signatures: an "allowed unsigned" token isn't enough
     sim_reset();
     put_signed(SLY_SLOT_A, signed_good_hdr, SIGNED_GOOD_SEED, SIGNED_GOOD_SIZE);
-    sim_port.require_signature = true;
+    sim_trust.require_signature = true;
     CHECK(decide_and_boot(&g, NULL) == SIM_BOOTED, "signed image, signatures required: boots");
     CHECK(decide_and_boot(&g, unsigned_proof) != SIM_BOOTED, "required signatures + 'unsigned' token: refused");
-    sim_port.require_signature = false;
+    sim_trust.require_signature = false;
 }
 
 static void test_requests(void) {
@@ -792,7 +795,7 @@ static void test_ecdsa_images(void) {
     sly_slot_info_t info;
     sly_image_read_header(&sim_port, SLY_SLOT_A, &info);
     CHECK((info.hdr.flags & SLY_IMG_F_ECDSA) && sly_image_check_sig(&sim_port, &info) == SLY_OK, "mbtool's P-256 signature verifies");
-    sim_port.require_signature = true;
+    sim_trust.require_signature = true;
     CHECK(boot() == SLY_SLOT_A, "required + P-256 signed: boots");
     app_confirms();
     put_signed(SLY_SLOT_B, signed_p256_other_hdr, SIGNED_P256_OTHER_SEED, SIGNED_P256_OTHER_SIZE);
@@ -810,15 +813,15 @@ static void test_ecdsa_images(void) {
     put_image(SLY_SLOT_B, &h);
     CHECK(boot() == SLY_SLOT_A && log_now().slot[SLY_SLOT_B].bad_reason == SLY_BAD_SIGNATURE, "algorithm flag flipped: refused");
     // no P-256 keys in the build: a P-256 image is unsigned as far as it can tell
-    const sly_keyring_p256_t* keep = sim_port.p256_keys;
-    sim_port.p256_keys = NULL;
+    const sly_keyring_p256_t* keep = sim_trust.p256_keys;
+    sim_trust.p256_keys = NULL;
     sim_reset();
-    sim_port.p256_keys = NULL;
+    sim_trust.p256_keys = NULL;
     put_signed(SLY_SLOT_A, signed_p256_hdr, SIGNED_P256_SEED, SIGNED_P256_SIZE);
-    sim_port.require_signature = true;
+    sim_trust.require_signature = true;
     CHECK(boot() == -SIM_ROM, "no P-256 keys + required signatures: refused");
-    sim_port.require_signature = false;
-    sim_port.p256_keys = keep;
+    sim_trust.require_signature = false;
+    sim_trust.p256_keys = keep;
 #endif
 }
 
@@ -829,7 +832,7 @@ static void test_signatures(void) {
     sly_slot_info_t info;
     sly_image_read_header(&sim_port, SLY_SLOT_A, &info);
     CHECK(sly_image_check_sig(&sim_port, &info) == SLY_OK, "mbtool's signature verifies");
-    sim_port.require_signature = true;
+    sim_trust.require_signature = true;
     CHECK(boot() == SLY_SLOT_A, "required + signed: boots");
     CHECK(log_now().slot[SLY_SLOT_A].flags & SLY_SF_SIG_OK, "signature cached for this image");
     // unsigned, when required
@@ -859,7 +862,7 @@ static void test_signatures(void) {
     sly_bcl_commit(&lg, &fr);
     CHECK(boot() == SLY_SLOT_A && log_now().slot[SLY_SLOT_B].bad_reason == SLY_BAD_SIGNATURE, "required: a forged cache flag is ignored");
     // payload changed: same signed header, different bytes -> hash catches it
-    sim_port.require_signature = false;
+    sim_trust.require_signature = false;
     sim_reset();
     put_signed(SLY_SLOT_A, signed_good_hdr, SIGNED_GOOD_SEED, SIGNED_GOOD_SIZE);
     sim_flash[sim_port.layout->slot[SLY_SLOT_A].offset + SLY_IMG_PAYLOAD_OFF + 100] ^= 1;
@@ -1096,7 +1099,7 @@ static void test_recv(void) {
 
     printf("recv: unsigned upload refused up front when signatures are required\n");
     good_a();
-    sim_port.require_signature = true;
+    sim_trust.require_signature = true;
     n = (size_t)sprintf((char*)script, "c\rrecv b\r");
     n = put_upload(script, n, &h, 1000, false);
     sim.console = true;
@@ -1105,7 +1108,7 @@ static void test_recv(void) {
     sim_power_on();
     sim.button = false;
     sim.console = false;
-    sim_port.require_signature = false;
+    sim_trust.require_signature = false;
     CHECK(strstr(sim.out, "MB ERR refused (-8)"), "refused before erasing anything");
 
     printf("ramboot: run an image from RAM, flash untouched\n");
@@ -1202,11 +1205,11 @@ static void test_revocation(void) {
     printf("key revocation (REVOKE_KEYS)\n");
     static const sly_keyring_t revoke_ring = { 1, (const uint8_t (*)[32])s1_public };   // gen_signed's OTHER key
     sim_reset();
-    sim_port.require_signature = true;
+    sim_trust.require_signature = true;
     put_signed(SLY_SLOT_A, signed_good_hdr, SIGNED_GOOD_SEED, SIGNED_GOOD_SIZE);          // Ed25519 image key
     put_signed(SLY_SLOT_GOLDEN, signed_p256_hdr, SIGNED_P256_SEED, SIGNED_P256_SIZE);     // P-256 image key
     CHECK(sly_key_revoke(&sim_port, REVOKE_ED_ID, revoke_ed_sig) == SLY_E_UNSUPP, "a build without REVOKE_KEYS takes none");
-    sim_port.revoke_keys = &revoke_ring;
+    sim_trust.revoke_keys = &revoke_ring;
     CHECK(boot() == SLY_SLOT_A, "before: the Ed25519-signed image boots");
     CHECK(sly_key_revoke(&sim_port, REVOKE_P256_ID, revoke_by_image_key_sig) == SLY_E_SIGNATURE,
           "a statement signed by an image key is refused");
@@ -1231,10 +1234,10 @@ static void test_revocation(void) {
     sim.console = false;
     sim.button = false;
     CHECK(strstr(sim.out, "REVOKED") != NULL, "'keys' shows it");
-    sim_port.revoke_keys = NULL;
+    sim_trust.revoke_keys = NULL;
     wipe_log();
     CHECK(boot() == SLY_SLOT_A, "a build without REVOKE_KEYS ignores the entry (an app can't plant one)");
-    sim_port.require_signature = false;
+    sim_trust.require_signature = false;
 }
 
 static void test_client_install(void) {
@@ -1293,9 +1296,9 @@ static void test_boot_record(void) {
     put_signed(SLY_SLOT_B, signed_record_hdr, SIGNED_RECORD_SEED, SIGNED_RECORD_SIZE);
     sly_boot_record_t* r = sim_record(SIGNED_RECORD_ADDR);
     memset(r, 0, sizeof(*r));
-    sim_port.require_signature = true;
+    sim_trust.require_signature = true;
     CHECK(boot() == SLY_SLOT_B, "b (new) boots as a trial");
-    sim_port.require_signature = false;
+    sim_trust.require_signature = false;
     CHECK(r->magic == SLY_RECORD_MAGIC && r->version == SLY_RECORD_VERSION && r->size == sizeof(*r) &&
           r->crc == sly_crc32(0, r, offsetof(sly_boot_record_t, crc)), "written, intact");
     CHECK((r->flags & (SLY_REC_SIGNED | SLY_REC_HASHED | SLY_REC_TRIAL | SLY_REC_LOADER)) ==
@@ -1438,7 +1441,7 @@ static void test_encrypted(void) {
     for (size_t klen = 16; klen <= 32; klen += 16) {
         printf("encrypted recv (AES-%u): decrypted on the way in, the slot holds plaintext\n", (unsigned)(klen * 8));
         good_a();
-        sim_port.enc_key = dev_priv;
+        sim_trust.enc_key = dev_priv;
         uint32_t size = make_payload(80 + (uint32_t)klen, 50001);
         sly_image_hdr_t h = make_header("secret", SLY_VERSION(2, 0, 0), 2, size, SLY_IMG_F_ENCRYPTED);
         size_t el = make_envelope(env, dev_pub, key, klen, 1);
@@ -1459,7 +1462,7 @@ static void test_encrypted(void) {
     for (unsigned i = 0; i < 4; i++) {
         good_a();
         install_raw(SLY_SLOT_B, "keep", SLY_VERSION(1, 0, 0), 1, 90, 20000);
-        sim_port.enc_key = dev_priv;
+        sim_trust.enc_key = dev_priv;
         uint32_t size = make_payload(91, 9000);
         sly_image_hdr_t h = make_header("secret", SLY_VERSION(2, 0, 0), 2, size, SLY_IMG_F_ENCRYPTED);
         uint8_t other_pub[32], other_priv[32];
@@ -1480,7 +1483,7 @@ static void test_encrypted(void) {
 
     printf("encrypted recv: tampered ciphertext fails the hash, b left empty\n");
     good_a();
-    sim_port.enc_key = dev_priv;
+    sim_trust.enc_key = dev_priv;
     uint32_t size = make_payload(92, 9000);
     sly_image_hdr_t h = make_header("secret", SLY_VERSION(2, 0, 0), 2, size, SLY_IMG_F_ENCRYPTED);
     size_t el = make_envelope(env, dev_pub, key, 16, 3);
@@ -1503,7 +1506,7 @@ static void test_encrypted(void) {
 
     printf("encrypted ramboot: decrypted into RAM and started\n");
     good_a();
-    sim_port.enc_key = dev_priv;
+    sim_trust.enc_key = dev_priv;
     size = make_payload(95, 30000);
     h = make_header_ex("ramsecret", SLY_VERSION(0, 1, 0), 0, size, SLY_IMG_F_ENCRYPTED, SLY_ARCH_ARM, SLY_LOAD_RAM,
                        SIM_RAM_BASE + 0x2000, 0);
@@ -1524,7 +1527,7 @@ static void test_encrypted(void) {
     sly_client_init(&sim_port);
     h = make_header("secret", SLY_VERSION(2, 0, 0), 2, 9000, SLY_IMG_F_ENCRYPTED);
     CHECK(sly_client_install_begin(SLY_SLOT_B, &h) == SLY_E_UNSUPP, "install_begin refuses");
-    sim_port.enc_key = NULL;
+    sim_trust.enc_key = NULL;
 }
 #else
 static void test_encrypted(void) {}
@@ -1831,7 +1834,7 @@ static void test_two_stage(void) {
 
     printf("two-stage: signatures (stage-1 keys only)\n");
     two_stage_fresh();
-    sim_port.require_signature = true;
+    sim_trust.require_signature = true;
     put_stage1(S1A, SLY_VERSION(1, 0, 0), 0, 46);
     CHECK(choose(NULL) == -1, "signatures required: an unsigned stage 1 is not started");
     stage1_payload(S1_SIGNED_SEED, S1_SIGNED_SIZE, sim_port.layout->slot[S1A].offset + SLY_IMG_PAYLOAD_OFF);
@@ -1839,7 +1842,7 @@ static void test_two_stage(void) {
     CHECK(choose(NULL) == -1, "signed with the app key: not started");
     put_image(S1A, (const sly_image_hdr_t*)s1_signed_s1key_hdr);
     CHECK(choose(NULL) == S1A, "signed with the stage-1 key: started");
-    sim_port.require_signature = false;
+    sim_trust.require_signature = false;
 
     printf("two-stage: stage 1 never boots a stage-1 copy, nor a stage 1 from an app slot\n");
     two_stage_fresh();
@@ -2069,7 +2072,7 @@ static void test_smp(void) {
 
     printf("SMP: with signatures required, as recv checks them\n");
     good_a();
-    sim_port.require_signature = true;
+    sim_trust.require_signature = true;
     install_raw(SLY_SLOT_B, "previous", SLY_VERSION(2, 0, 0), 1, 9, 20000);
     SMP_ADD(smp_upload_unsigned_first);
     smp_run();
@@ -2081,13 +2084,13 @@ static void test_smp(void) {
     CHECK(!any_err && HAS(smp_rx_n - 1, "\x65match\xf5") && slot_intact(SLY_SLOT_B), "the signed one goes in");
     bs = boot();
     CHECK(bs == SLY_SLOT_B && sim.booted_hdr.flags & SLY_IMG_F_SIGNED, "and boots (signature checked again at boot)");
-    sim_port.require_signature = false;
+    sim_trust.require_signature = false;
 
 #if CONFIG_ENCRYPTED_IMAGES
     printf("SMP: an encrypted image (mbtool's format) is decrypted on the way in\n");
     dev_key_init();
     good_a();
-    sim_port.enc_key = dev_priv;
+    sim_trust.enc_key = dev_priv;
     SMP_ADD(smp_upload_enc);
     smp_run();
     any_err = false;
@@ -2100,7 +2103,7 @@ static void test_smp(void) {
 
     printf("SMP: a bad envelope, or no key in the build: refused, b untouched\n");
     good_a();
-    sim_port.enc_key = dev_priv;
+    sim_trust.enc_key = dev_priv;
     install_raw(SLY_SLOT_B, "previous", SLY_VERSION(2, 0, 0), 1, 9, 20000);
     SMP_ADD(smp_upload_enc_badenv);
     smp_run();
@@ -2110,14 +2113,14 @@ static void test_smp(void) {
     SMP_ADD(smp_upload_enc);
     smp_run();
     CHECK(HAS(0, "\x63" "err") && slot_intact(SLY_SLOT_B), "no key: refused at the first page");
-    sim_port.enc_key = NULL;
+    sim_trust.enc_key = NULL;
 #endif
 
 #if CONFIG_LMS
     printf("SMP: an LMS-signed image, its signature in the header sector\n");
     good_a();
     sim_lms(lms_public, NULL);
-    sim_port.require_signature = true;
+    sim_trust.require_signature = true;
     install_raw(SLY_SLOT_B, "previous", SLY_VERSION(2, 0, 0), 1, 9, 20000);
     SMP_ADD(smp_upload_lms_badsig);
     smp_run();
@@ -2128,7 +2131,7 @@ static void test_smp(void) {
     for (int k = 0; k < smp_rx_n; k++) any_err |= HAS(k, "\x63" "err") || HAS(k, "\x62rc");
     CHECK(!any_err && HAS(smp_rx_n - 1, "\x65match\xf5") && slot_intact(SLY_SLOT_B), "the good one goes in");
     CHECK(boot() == SLY_SLOT_B && (sim.booted_hdr.flags & SLY_IMG_F_LMS), "b boots, its signature read from flash");
-    sim_port.require_signature = false;
+    sim_trust.require_signature = false;
     sim_lms(NULL, NULL);
 #endif
 
@@ -2209,7 +2212,7 @@ static void test_lms_images(void) {
     sly_image_read_header(&sim_port, SLY_SLOT_A, &info);
     CHECK((info.hdr.flags & SLY_IMG_F_LMS) && info.hdr.key_id == LMS_KEY_ID, "header says LMS, key id from I");
     CHECK(sly_image_check_sig(&sim_port, &info) == SLY_OK && info.proof_sig == SLY_PROOF_SIG, "the signature verifies");
-    sim_port.require_signature = true;
+    sim_trust.require_signature = true;
     CHECK(boot() == SLY_SLOT_A && (log_now().slot[SLY_SLOT_A].flags & SLY_SF_SIG_OK), "required + LMS: boots, cached");
     app_confirms();
     put_lms(SLY_SLOT_B, lms_other_key_hdr, lms_other_key_sig, sizeof lms_other_key_sig, LMS_OTHER_KEY_SEED,
@@ -2241,9 +2244,9 @@ static void test_lms_images(void) {
     sim_lms(NULL, NULL);
     sim_reset();
     put_lms(SLY_SLOT_A, lms_good_hdr, lms_good_sig, sizeof lms_good_sig, LMS_GOOD_SEED, LMS_GOOD_SIZE);
-    sim_port.require_signature = true;
+    sim_trust.require_signature = true;
     CHECK(boot() == -SIM_ROM, "no LMS keys in the build + required signatures: refused");
-    sim_port.require_signature = false;
+    sim_trust.require_signature = false;
     forget(SLY_SLOT_A);
     CHECK(boot() == SLY_SLOT_A, "no LMS keys, signatures optional: boots as unsigned");
 
@@ -2267,9 +2270,9 @@ static void test_lms_images(void) {
     const uint8_t* t = sim_flash + sim_port.layout->slot[SLY_SLOT_B].offset + SLY_IMG_HDR_SIZE;
     CHECK(strstr(sim.out, "MB DONE") && t[0] == SLY_TLV_LMS_SIG && !memcmp(t + 4, lms_newer_sig, sizeof lms_newer_sig) &&
           t[4 + sizeof lms_newer_sig] == 0xFF, "uploaded: the signature sits in b's header sector");
-    sim_port.require_signature = true;
+    sim_trust.require_signature = true;
     CHECK(boot() == SLY_SLOT_B, "and it boots with signatures required");
-    sim_port.require_signature = false;
+    sim_trust.require_signature = false;
     good_a();
     sim_lms(NULL, NULL);
     make_payload(LMS_NEWER_SEED, LMS_NEWER_SIZE);
@@ -2281,7 +2284,7 @@ static void test_lms_images(void) {
     printf("LMS: ramboot (the signature from the 'S' frame), signatures required\n");
     good_a();
     sim_lms(lms_public, NULL);
-    sim_port.require_signature = true;
+    sim_trust.require_signature = true;
     make_payload(LMS_RAM_SEED, LMS_RAM_SIZE);
     memcpy(bad, lms_ram_sig, sizeof lms_ram_sig);
     bad[333] ^= 2;
@@ -2299,7 +2302,7 @@ static void test_lms_images(void) {
     sim.console = false;
     CHECK(ro == SIM_BOOTED && sim.booted_ram && !memcmp(sim_ram + (LMS_RAM_ADDR - SIM_RAM_BASE), payload, LMS_RAM_SIZE),
           "the good one: checked again at launch, started from RAM");
-    sim_port.require_signature = false;
+    sim_trust.require_signature = false;
 
     printf("LMS: client install (install_sig, begin, write, end)\n");
     good_a();
@@ -2333,8 +2336,8 @@ static void test_lms_images(void) {
     static const sly_keyring_t revoke_ring = { 1, (const uint8_t (*)[32])s1_public };   // gen_signed's OTHER key
     sim_reset();
     sim_lms(lms_public, NULL);
-    sim_port.require_signature = true;
-    sim_port.revoke_keys = &revoke_ring;
+    sim_trust.require_signature = true;
+    sim_trust.revoke_keys = &revoke_ring;
     put_lms(SLY_SLOT_A, lms_good_hdr, lms_good_sig, sizeof lms_good_sig, LMS_GOOD_SEED, LMS_GOOD_SIZE);
     put_signed(SLY_SLOT_GOLDEN, signed_good_hdr, SIGNED_GOOD_SEED, SIGNED_GOOD_SIZE);
     CHECK(boot() == SLY_SLOT_A, "before: the LMS image boots");
@@ -2342,14 +2345,14 @@ static void test_lms_images(void) {
           "the LMS key is revoked by its key id");
     CHECK(boot() == SLY_SLOT_GOLDEN && log_now().slot[SLY_SLOT_A].bad_reason == SLY_BAD_SIGNATURE,
           "after: the LMS image is refused, the Ed25519 golden boots");
-    sim_port.revoke_keys = NULL;
-    sim_port.require_signature = false;
+    sim_trust.revoke_keys = NULL;
+    sim_trust.require_signature = false;
 
     printf("LMS: stage 0 takes an LMS-signed stage 1 (stage-1 keys only)\n");
     sim_reset();
     sim_two_stage(true, s1_public);
     sim_lms(lms_public, NULL);                  // an app LMS key: not enough for a stage 1
-    sim_port.require_signature = true;
+    sim_trust.require_signature = true;
     put_lms(3, s1_lms_hdr, s1_lms_sig, sizeof s1_lms_sig, S1_LMS_SEED, S1_LMS_SIZE);
     // (stage1_payload: the vector table in front, as test_two_stage builds them)
     make_payload(S1_LMS_SEED, S1_LMS_SIZE);
@@ -2358,7 +2361,7 @@ static void test_lms_images(void) {
     CHECK(choose(NULL) == -1, "an LMS stage 1, but no stage-1 LMS key: refused");
     sim_lms(lms_public, lms_s1_public);
     CHECK(choose(NULL) == 3, "with the stage-1 LMS key: started");
-    sim_port.require_signature = false;
+    sim_trust.require_signature = false;
     sim_lms(NULL, NULL);
     sim_two_stage(false, NULL);
 }

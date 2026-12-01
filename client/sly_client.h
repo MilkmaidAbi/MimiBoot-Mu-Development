@@ -53,7 +53,7 @@ typedef struct {
     char entry[16]; /* config entry we were booted as ("" if unknown) */
 } sly_client_status_t;
 
-int sly_client_init(const sly_port_t *port);
+int sly_client_init(const sly_platform_t *port);
 void sly_client_set_handoff(volatile sly_handoff_t *h);
 const sly_handoff_t *sly_client_handoff(void); /* NULL: none this boot */
 const char *sly_client_args(void);            /* never NULL */

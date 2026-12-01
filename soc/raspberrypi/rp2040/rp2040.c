@@ -245,31 +245,21 @@ static uint32_t cause(void) {
                                            : SLY_RESET_POWER;
 }
 static const char *reason(void) { return "RP2040"; }
-const sly_port_t sly_rp2040_port = {.capabilities = caps,
-                                  .prepare_topology = prepare,
-                                  .name = "rp2040",
-                                  .target = "rp2040",
-                                  .layout = &layout,
-                                  .arch = SLY_ARCH_ARM,
-                                  .keys = KEYRING, .lms_keys = LMS_RING,
-                                  .require_signature = CONFIG_REQUIRE_SIGNATURE,
-                                  .flash_read = rd,
-                                  .flash_erase = er,
-                                  .flash_program = pg,
-                                  .can_start = can_start,
-                                  .ram_ptr = ram,
-                                  .launch_ram = launch_ram,
-                                  .time_ms = tm,
-                                  .watchdog_arm = wd,
-                                  .watchdog_disarm = wd_off,
-                                  .button = button,
-                                  .console_open = console_open,
-                                  .getc = getc_port,
-                                  .write = write_port,
-                                  .reboot = reboot,
-                                  .reboot_rom = rom,
-                                  .reset_cause = cause,
-                                  .reset_reason = reason};
+static int fd_read(const sly_flash_t *f, uint32_t off, void *buf, size_t n) { (void)f; return rd(off, buf, n); }
+static int fd_erase(const sly_flash_t *f, uint32_t off, size_t n) { (void)f; return er(off, n); }
+static int fd_program(const sly_flash_t *f, uint32_t off, const void *b, size_t n) { (void)f; return pg(off, b, n); }
+static const sly_flash_t qspi_flash = {.name = "qspi", .read = fd_read, .erase = fd_erase, .program = fd_program,
+                                       .xip_base = XIP_BASE};
+static const sly_trust_t trust = {.keys = KEYRING, .lms_keys = LMS_RING, .require_signature = CONFIG_REQUIRE_SIGNATURE};
+static const sly_console_t console = {.open = console_open, .getc = getc_port, .write = write_port};
+static const sly_watchdog_t wdt = {.arm = wd, .disarm = wd_off};
+static const sly_sys_t sys = {.time_ms = tm, .reboot = reboot, .reboot_rom = rom, .reset_cause = cause,
+                              .reset_reason = reason, .button = button};
+static const sly_boot_t boot = {.can_start = can_start, .ram_ptr = ram, .launch_ram = launch_ram,
+                                .capabilities = caps, .prepare_topology = prepare};
+const sly_platform_t sly_rp2040_port = {.name = "rp2040", .target = "rp2040", .arch = SLY_ARCH_ARM, .layout = &layout,
+                                        .trust = &trust, .flash = &qspi_flash, .console = &console, .wdt = &wdt,
+                                        .sys = &sys, .boot = &boot};
 #ifndef SLY_RP2040_CLIENT
 int main(void) {
     stdio_init_all();

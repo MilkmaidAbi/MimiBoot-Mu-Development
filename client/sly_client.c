@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static const sly_port_t *port;
+static const sly_platform_t *port;
 static int self = SLY_SLOT_NONE;
 static struct {
     int slot;
@@ -21,7 +21,7 @@ static volatile sly_handoff_t *ho_buf; // the image's own buffer: the mailbox go
 static sly_mailbox_t mbox;             // what this run leaves for the next boot (written at the reset)
 static char args_buf[SLY_ARGS_MAX];
 
-int sly_client_init(const sly_port_t *p) {
+int sly_client_init(const sly_platform_t *p) {
     if (!p)
         return SLY_E_BADARG;
     port = p;
@@ -29,7 +29,7 @@ int sly_client_init(const sly_port_t *p) {
     ho_buf = NULL;
     memset(&mbox, 0, sizeof(mbox));
     inst.open = false;
-    self = p->self_slot ? p->self_slot() : SLY_SLOT_NONE;
+    self = p->boot->self_slot ? p->boot->self_slot() : SLY_SLOT_NONE;
     return SLY_OK;
 }
 
@@ -506,23 +506,23 @@ static bool post(int reason, const char *msg, uint32_t pc, uint32_t lr, uint32_t
 }
 
 int sly_client_reboot(int reason, const char *msg) {
-    if (!port || !port->reboot)
+    if (!port || !port->sys->reboot)
         return SLY_E_UNSUPP;
     post(reason, msg, 0, 0, 0);
-    port->reboot();
+    port->sys->reboot();
     return SLY_E_UNSUPP; // still here: the port couldn't reset
 }
 
 // A crash has to reach the crash-loop guard: with the mailbox the note says so; without
 // one, a watchdog reset does (never a flash write from here: this runs from fault handlers).
 __attribute__((noreturn)) static void crash(int reason, const char *msg, uint32_t pc, uint32_t lr, uint32_t info) {
-    if (port && !post(reason, msg, pc, lr, info) && port->watchdog_arm) {
-        port->watchdog_arm(1);
+    if (port && !post(reason, msg, pc, lr, info) && port->wdt->arm) {
+        port->wdt->arm(1);
         for (;;) {
         }
     }
-    if (port && port->reboot)
-        port->reboot();
+    if (port && port->sys->reboot)
+        port->sys->reboot();
     for (;;) {
     }
 }
@@ -534,10 +534,10 @@ void sly_client_panic(const char *msg) {
 void sly_client_fault(uint32_t pc, uint32_t lr, uint32_t info) { crash(SLY_END_FAULT, "fault", pc, lr, info); }
 
 int sly_client_poweroff(const char *msg) {
-    if (!port || !port->poweroff)
+    if (!port || !port->sys->poweroff)
         return SLY_E_UNSUPP;
     post(SLY_END_POWEROFF, msg, 0, 0, 0);
-    port->poweroff();
+    port->sys->poweroff();
     return SLY_E_UNSUPP;
 }
 

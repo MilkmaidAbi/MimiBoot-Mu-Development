@@ -299,6 +299,17 @@ static int f_program(uint32_t off, const void* b, size_t n) {
 }
 #endif
 
+/* the internal flash as a device (stage 0 only reads it) */
+static int fd_read(const sly_flash_t* f, uint32_t off, void* buf, size_t n) { (void)f; return f_read(off, buf, n); }
+#ifndef SLY_CM_STAGE0
+static int fd_erase(const sly_flash_t* f, uint32_t off, size_t n) { (void)f; return f_erase(off, n); }
+static int fd_program(const sly_flash_t* f, uint32_t off, const void* b, size_t n) { (void)f; return f_program(off, b, n); }
+static const sly_flash_t internal_flash = { .name = "flash", .read = fd_read, .erase = fd_erase, .program = fd_program,
+                                            .xip_base = SLY_FLASH_BASE };
+#else
+static const sly_flash_t internal_flash = { .name = "flash", .read = fd_read, .xip_base = SLY_FLASH_BASE };
+#endif
+
 /* The rollback floors' store: the last erase unit of the bootloader region
  * (the linker keeps code out of it). Only the bootloader writes it, and only
  * before the region is locked; the app side reads it. Two-stage builds always
@@ -371,12 +382,14 @@ static void client_poweroff(void) {
 #else
 #define POWEROFF NULL
 #endif
-const sly_port_t sly_mcu_port = {
+static const sly_trust_t trust = { .keys = KEYRING, .p256_keys = P256_RING, .lms_keys = LMS_RING,
+                                   .require_signature = CONFIG_REQUIRE_SIGNATURE, .revoke_keys = REVOKE_RING };
+static const sly_sys_t sys = { .reboot = client_reboot, .poweroff = POWEROFF, .retains_ram = true };
+static const sly_boot_t boot = { .self_slot = client_self_slot };
+const sly_platform_t sly_mcu_port = {
     .name = SLY_BOARD_NAME, .target = SLY_TARGET, .layout = &layout, .arch = SLY_ARCH_ARM,
-    .keys = KEYRING, .p256_keys = P256_RING, .lms_keys = LMS_RING, .require_signature = CONFIG_REQUIRE_SIGNATURE,
-    .flash_read = f_read, .flash_erase = f_erase, .flash_program = f_program, .reboot = client_reboot,
-    .self_slot = client_self_slot, .floor = FLOOR, .revoke_keys = REVOKE_RING,
-    .retains_ram = true, .poweroff = POWEROFF,
+    .trust = &trust, .flash = &internal_flash, .console = &sly_console_none, .wdt = &sly_watchdog_none,
+    .sys = &sys, .boot = &boot, .store = FLOOR,
 };
 #else
 
@@ -511,12 +524,18 @@ static void reboot_rom(void) {
 
 #ifdef SLY_CM_STAGE0
 /* ---- stage 0 (two-stage builds): pick a stage 1 and start it ------------------------- */
-static const sly_port_t stage0_port = {
+/* stage 0 trusts the stage-1 keys only, reads flash, writes nothing but its store */
+static const sly_trust_t stage0_trust = {
+    .keys = S1_RING, .p256_keys = S1_P256_RING, .lms_keys = S1_LMS_RING,
+    .stage1_keys = S1_RING, .stage1_p256_keys = S1_P256_RING, .stage1_lms_keys = S1_LMS_RING,
+    .require_signature = CONFIG_REQUIRE_SIGNATURE, .revoke_keys = REVOKE_RING,
+};
+static const sly_sys_t stage0_sys = { .fault_slot = fault_slot };
+static const sly_boot_t stage0_boot = { .can_start = can_start };
+static const sly_platform_t stage0_port = {
     .name = SLY_BOARD_NAME, .target = SLY_TARGET, .layout = &layout, .arch = SLY_ARCH_ARM,
-    .keys = S1_RING, .p256_keys = S1_P256_RING, .stage1_keys = S1_RING, .stage1_p256_keys = S1_P256_RING,
-    .lms_keys = S1_LMS_RING, .stage1_lms_keys = S1_LMS_RING,
-    .require_signature = CONFIG_REQUIRE_SIGNATURE, .flash_base = SLY_FLASH_BASE, .revoke_keys = REVOKE_RING,
-    .flash_read = f_read, .can_start = can_start, .floor = FLOOR, .fault_slot = fault_slot,
+    .trust = &stage0_trust, .flash = &internal_flash, .console = &sly_console_none, .wdt = &sly_watchdog_none,
+    .sys = &stage0_sys, .boot = &stage0_boot, .store = FLOOR,
 };
 
 int main(void) {
@@ -625,18 +644,26 @@ static int stage1_slot(void) { return SLY_STAGE1_SLOT; }    // linked for this c
 #define STAGE1_SLOT NULL
 #endif
 
-const sly_port_t sly_mcu_port = {
-    .name = SLY_BOARD_NAME, .target = SLY_TARGET, .layout = &layout, .arch = SLY_ARCH_ARM,
-    .keys = KEYRING, .p256_keys = P256_RING, .lms_keys = LMS_RING, .require_signature = CONFIG_REQUIRE_SIGNATURE, .unlock_keys = UNLOCK_RING, .random = RANDOM,
-    .flash_read = f_read, .flash_erase = f_erase, .flash_program = f_program,
-    .can_start = can_start, .launch = launch, .ram_ptr = ram_ptr, .launch_ram = launch_ram,
-    .time_ms = time_ms, .watchdog_arm = wd_arm, .watchdog_disarm = wd_off, .button = button,
-    .console_open = console_open, .getc = getc_port, .write = write_port,
-    .reboot = reboot, .reboot_rom = REBOOT_ROM, .reset_cause = cause, .reset_reason = reason,
-    .capabilities = caps, .floor = FLOOR, .fault_slot = fault_slot, .lockdown = LOCK_TXT DEBUG_TXT,
-    .stage1_slot = STAGE1_SLOT, .stage1_keys = S1_RING, .stage1_p256_keys = S1_P256_RING, .stage1_lms_keys = S1_LMS_RING, .flash_base = SLY_FLASH_BASE, .revoke_keys = REVOKE_RING,
-    .enc_key = ENC_KEY, .loader_hash = LOADER_HASH,
+static const sly_trust_t trust = {
+    .keys = KEYRING, .p256_keys = P256_RING, .lms_keys = LMS_RING, .require_signature = CONFIG_REQUIRE_SIGNATURE,
+    .unlock_keys = UNLOCK_RING, .revoke_keys = REVOKE_RING, .enc_key = ENC_KEY,
+    .stage1_keys = S1_RING, .stage1_p256_keys = S1_P256_RING, .stage1_lms_keys = S1_LMS_RING,
+};
+static const sly_console_t console = { .open = console_open, .getc = getc_port, .write = write_port };
+static const sly_watchdog_t wdt = { .arm = wd_arm, .disarm = wd_off };
+static const sly_sys_t sys = {
+    .time_ms = time_ms, .reboot = reboot, .reboot_rom = REBOOT_ROM, .reset_cause = cause, .reset_reason = reason,
+    .fault_slot = fault_slot, .random = RANDOM, .button = button, .lockdown = LOCK_TXT DEBUG_TXT,
     .retains_ram = true,    /* SRAM keeps its contents across a soft or watchdog reset on these parts */
+};
+static const sly_boot_t boot = {
+    .can_start = can_start, .launch = launch, .ram_ptr = ram_ptr, .launch_ram = launch_ram,
+    .capabilities = caps, .loader_hash = LOADER_HASH, .stage1_slot = STAGE1_SLOT,
+};
+const sly_platform_t sly_mcu_port = {
+    .name = SLY_BOARD_NAME, .target = SLY_TARGET, .layout = &layout, .arch = SLY_ARCH_ARM,
+    .trust = &trust, .flash = &internal_flash, .console = &console, .wdt = &wdt, .sys = &sys, .boot = &boot,
+    .store = FLOOR,
 };
 
 int main(void) {

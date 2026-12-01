@@ -6,7 +6,7 @@
 #include "client/sly_client.h"
 
 #define R(a) (*(volatile uint32_t*)(uintptr_t)(a))
-extern const sly_port_t sly_mcu_port;
+extern const sly_platform_t sly_mcu_port;
 __attribute__((section(".noinit.mb_handoff"), used, aligned(8))) volatile sly_handoff_t sly_handoff;
 __attribute__((section(".noinit.runs"), used)) volatile uint32_t runs[2];     /* survives a reset if RAM does */
 extern uint32_t _estack;
