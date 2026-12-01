@@ -86,6 +86,39 @@ static void put_mcuboot_ecdsa(int slot, int corrupt) {
 }
 #endif
 
+// An MCUboot image with security counters (TLV 0x50): `prot` in the protected
+// TLV area (which the digest and signature cover), `unprot` in the unprotected
+// one (which nothing covers: anyone can add to it). -1: none there.
+static void put_mcuboot_seccnt(int slot, int32_t prot, int32_t unprot) {
+    uint32_t off = sim_port.layout->slot[slot].offset;
+    static uint8_t img[0x200 + 1024 + 12 + 48];
+    memset(img, 0, sizeof img);
+    uint32_t magic = 0x96f3b83du, hs = 0x200, isz = 1024, psz = prot >= 0 ? 12 : 0;
+    memcpy(img, &magic, 4);
+    img[8] = (uint8_t)hs; img[9] = (uint8_t)(hs >> 8);
+    img[10] = (uint8_t)psz;
+    memcpy(img + 12, &isz, 4);
+    img[20] = 1;
+    payload(img + hs, isz, 11);
+    uint8_t* t = img + hs + isz;
+    if (prot >= 0) {
+        t[0] = 0x08; t[1] = 0x69; t[2] = 12; t[3] = 0;      // protected info 0x6908, total 12
+        t[4] = 0x50; t[5] = 0; t[6] = 4; t[7] = 0;
+        memcpy(t + 8, &prot, 4);
+        t += 12;
+    }
+    uint8_t total = (uint8_t)(4 + 36 + (unprot >= 0 ? 8 : 0));
+    t[0] = 0x07; t[1] = 0x69; t[2] = total; t[3] = 0;       // unprotected info 0x6907
+    t[4] = 0x10; t[5] = 0; t[6] = 32; t[7] = 0;              // SHA256 of header + body + protected TLVs
+    sly_sha256_t s; sly_sha256_init(&s); sly_sha256_update(&s, img, hs + isz + psz); sly_sha256_final(&s, t + 8);
+    if (unprot >= 0) {
+        t[40] = 0x50; t[41] = 0; t[42] = 4; t[43] = 0;
+        memcpy(t + 44, &unprot, 4);
+    }
+    memset(sim_flash + off, 0xFF, 0x2000);
+    memcpy(sim_flash + off, img, sizeof img);
+}
+
 static int state_of(int slot) {
     sly_bcl_t lg;
     sly_bcl_load(&lg, &sim_port);
@@ -180,6 +213,22 @@ int main(void) {
     put_trailer(SLY_SLOT_B, 32, 0x01);               // confirmed before its first boot (a permanent upgrade)
     CHECK(sim_power_on() == SIM_BOOTED && sim.booted_slot == SLY_SLOT_B, "align-32 trailer image boots");
     CHECK(state_of(SLY_SLOT_B) == SLY_ST_GOOD, "align-32 trailer: confirmed (state %d)", state_of(SLY_SLOT_B));
+
+    // the security counter counts only from the protected TLVs: an unprotected one
+    // is unsigned, so anyone could raise or invent it (BUGS.md 1, as MCUboot's CVE-2024-32883)
+    {
+        sly_slot_info_t inf;
+        sim_reset();
+        put_mcuboot_seccnt(SLY_SLOT_A, 1, 99);
+        CHECK(sly_mcuboot_probe(&sim_port, SLY_SLOT_A, &inf) == SLY_OK && inf.hdr.security_version == 1,
+              "SEC_CNT: the protected one (1), not the unprotected one (got %u)", (unsigned)inf.hdr.security_version);
+        put_mcuboot_seccnt(SLY_SLOT_A, -1, 99);
+        CHECK(sly_mcuboot_probe(&sim_port, SLY_SLOT_A, &inf) == SLY_OK && inf.hdr.security_version == 0,
+              "SEC_CNT only in the unprotected TLVs: ignored (got %u)", (unsigned)inf.hdr.security_version);
+        put_mcuboot_seccnt(SLY_SLOT_A, 7, -1);
+        CHECK(sly_mcuboot_probe(&sim_port, SLY_SLOT_A, &inf) == SLY_OK && inf.hdr.security_version == 7,
+              "SEC_CNT in the protected TLVs: taken (got %u)", (unsigned)inf.hdr.security_version);
+    }
 
     // anything that isn't a trailer magic is ignored
     sim_reset();

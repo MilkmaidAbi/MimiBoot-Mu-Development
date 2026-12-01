@@ -10,14 +10,15 @@ found by reading the code only.
 
 ## Reproduced
 
-1. **MCUboot security counter taken from the unprotected TLV area** (high)
-   `kernel/formats.c` `walk()` reads `TLV_SEC_CNT` from both TLV areas, and the
-   unprotected one wins. The image hash and signature cover only the header,
+1. **FIXED: MCUboot security counter taken from the unprotected TLV area** (high)
+   `kernel/formats.c` `walk()` read `TLV_SEC_CNT` from both TLV areas, and the
+   unprotected one won. The image hash and signature cover only the header,
    the image and the protected TLVs. A validly signed old image with an extra
-   unprotected SEC_CNT boots below the rollback floor (also with signatures
-   required). Once confirmed, it raises the protected floor store to the forged
+   unprotected SEC_CNT booted below the rollback floor (also with signatures
+   required). Once confirmed, it raised the protected floor store to the forged
    value, which can't be lowered. Same class as MCUboot's CVE-2024-32883.
-   Fix: take SEC_CNT from the protected area only.
+   Now only the protected area's counter counts; `tests/test_profile.c`
+   checks all three placements in every profile with MCUboot images.
 
 2. **Golden version floor not re-checked once the log knows the image**
    `golden_too_old()` (`kernel/policy.c`) runs only in `reconcile()` for images

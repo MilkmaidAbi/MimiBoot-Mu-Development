@@ -94,7 +94,10 @@ static int walk(const sly_platform_t* p, uint32_t base, uint32_t room, uint32_t 
         }
         else if (type == TLV_SIG_PURE) t->pure = true;
         else if (type >= TLV_ENC_FIRST && type <= TLV_ENC_LAST) t->enc = true;
-        else if (type == TLV_SEC_CNT && len == 4) {
+        // the security counter only counts where the digest and the signature cover it: in the
+        // protected area. An unprotected one is unsigned, so anyone could add or raise it
+        // (it would let an old image past the rollback floor, then raise the floor for good).
+        else if (type == TLV_SEC_CNT && len == 4 && magic == MCUBOOT_TLV_PROT_INFO) {
             uint8_t v[4];
             if (sly_flash_read(p, base + at, v, 4)) return SLY_E_IO;
             t->sec_cnt = le32(v);
