@@ -1,2 +1,3 @@
-# Timers (riscv-clint.c: boards/qemu/riscv-virt)
-boot-$(CONFIG_KERNEL_MICRO) += avr-timer1.c
+# Timers
+boot-$(CONFIG_KERNEL_MICRO)     += avr-timer1.c
+boot-$(CONFIG_DRIVER_RISCV_CLINT) += riscv-clint.c

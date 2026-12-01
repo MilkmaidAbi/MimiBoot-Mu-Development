@@ -39,7 +39,7 @@ config MENU_SECS
 
 config BREAK_IN_MS
 	int "UART break-in window after reset (ms)"
-	depends on BUILD_MCU
+	depends on BUILD_MCU || BUILD_GENERIC
 	depends on CONSOLE
 	range 0 5000
 	default 300

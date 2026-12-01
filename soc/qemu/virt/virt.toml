@@ -1,0 +1,11 @@
+# QEMU virt, riscv32 (qemu-system-riscv32 -M virt -bios none): RAM at 0x80000000,
+# two 32 MB parallel flash banks at 0x20000000 and 0x22000000, a 16550 UART, a CLINT.
+# The keys are described in soc/README.md.
+
+[chip.riscv-virt]
+maker = "qemu"
+core = "komorebi"
+build = "generic"
+cpu = "rv32imac"
+flash = "32M"
+ram = "128M"

@@ -114,7 +114,7 @@ C macro: `CONFIG_IMG_NATIVE`
 
 ### `IMG_MCUBOOT`: Zephyr / MCUboot images (imgtool, west sign)
 
-default **off**; cost ~1.2 KB on nucleo-f411re. (full core; builds: STM32/nRF/SAMD, RP2040/RP2350)
+default **off**; cost ~1.2 KB on nucleo-f411re. (full core; builds: STM32/nRF/SAMD, RP2040/RP2350, board-built)
 
 Boot images in MCUboot format: what Zephyr builds with CONFIG_BOOTLOADER_MCUBOOT=y and signs with imgtool / west sign.
 
@@ -350,7 +350,7 @@ C macro: `CONFIG_MENU_SECS`
 
 ### `BREAK_IN_MS`: UART break-in window after reset (ms)
 
-default **300**; 0..5000; needs `CONSOLE`. (full core; builds: STM32/nRF/SAMD)
+default **300**; 0..5000; needs `CONSOLE`. (full core; builds: STM32/nRF/SAMD, board-built)
 
 Any key on the console UART within this window opens the menu (like U-Boot's autoboot delay). 0: only the button / OS requests open it, and boots don't wait at all.
 
@@ -470,7 +470,7 @@ Console speed and whether the bootloader uses the board's LED and button.
 
 ### `BAUD`: Console / upload baud rate
 
-default **115200**; 9600..1000000. (builds: STM32/nRF/SAMD, AVR)
+default **115200**; 9600..1000000. (builds: STM32/nRF/SAMD, AVR, board-built)
 
 The console UART's speed on bare-metal boards; on AVR, the STK500 upload speed (avrdude -b, the Arduino IDE's upload.speed). A board can suggest its own in its Kconfig.defconfig: the 8 MHz Pro Mini uses 57600, as Arduino's bootloader for it does.
 
@@ -478,7 +478,7 @@ C macro: `CONFIG_BAUD`
 
 ### `BOARD_LED`: Use the board LED (lit while the bootloader waits for a key)
 
-default **on**; cost ~64 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
+default **on**; cost ~64 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD, board-built)
 
 Off: the bootloader never touches the LED pin.
 
@@ -486,7 +486,7 @@ C macro: `CONFIG_BOARD_LED`
 
 ### `BOARD_BUTTON`: Board button opens the menu
 
-default **on**; cost ~112 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD)
+default **on**; cost ~112 B on nucleo-f411re. (full core; builds: STM32/nRF/SAMD, board-built)
 
 Off: the bootloader never reads the button pin (the UART break-in and OS requests still work).
 

@@ -4,7 +4,7 @@
 
 config BAUD
 	int "Console / upload baud rate"
-	depends on BUILD_MCU || BUILD_AVR
+	depends on BUILD_MCU || BUILD_AVR || BUILD_GENERIC
 	range 9600 1000000
 	default 115200
 	help
@@ -16,7 +16,7 @@ config BAUD
 config BOARD_LED
 	bool "Use the board LED (lit while the bootloader waits for a key)"
 	depends on KERNEL_FULL
-	depends on BUILD_MCU
+	depends on BUILD_MCU || BUILD_GENERIC
 	default y
 	help
 	  Off: the bootloader never touches the LED pin.
@@ -24,7 +24,7 @@ config BOARD_LED
 config BOARD_BUTTON
 	bool "Board button opens the menu"
 	depends on KERNEL_FULL
-	depends on BUILD_MCU
+	depends on BUILD_MCU || BUILD_GENERIC
 	default y
 	help
 	  Off: the bootloader never reads the button pin (the UART break-in and OS

@@ -29,9 +29,29 @@ chip's (`flash = "16M"` for a board with a bigger flash chip than usual).
 | `led_active_high`, `button_active_high` | `true` when on = high (default: active low) |
 | `f_cpu` | AVR: the clock (`-DF_CPU`) |
 | `pico_board` | RP: the Pico SDK's `PICO_BOARD` |
+| `console` | a board-built board: its console, for the picker |
 | `flash` | a board whose flash differs from its chip's |
 
 Pins: `"A9"` / `"PC13"` on STM32, AVR and SAM D; `"P0.06"` on nRF.
+
+## Boards with code of their own
+
+Most boards are data: their chip's family has a builder (bare-metal Cortex-M,
+AVR, the Pico SDK) that generates everything from the SoC and board data. A
+board on a new architecture or machine can instead bring its platform as
+code, as `qemu/riscv-virt` does. Its SoC selects `BUILD_GENERIC` and the
+drivers it uses (`DRIVER_CFI_INTEL`, `DRIVER_NS16550`, ...); the board adds:
+
+| file | |
+|---|---|
+| `board.c` | the platform: layout, flash devices, console, reset (`include/sly/platform.h`) |
+| `board.h` | its hardware constants; the generated config header includes it |
+| `link.ld` | its memory map |
+| `Kbuild` | `boot-y += board.c` (and `boards/Kbuild` descends into it) |
+| `board.toml` `[toolchain]` | how to build it: `cc`, `cflags`, `ldflags`, `link`, `header`, `flash_base`, `region` |
+
+`mu build` then compiles the kernel, the drivers its SoC selected and the
+board's own files with that recipe.
 
 ## Adding a board
 

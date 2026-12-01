@@ -1,4 +1,4 @@
-# Flash: on-chip controllers, and parallel NOR (cfi-intel.c, used by boards/qemu/riscv-virt)
+# Flash: on-chip controllers, and parallel NOR
 boot-$(CONFIG_SOC_STM32)   += stm32-flash.c
 stage0-$(CONFIG_SOC_STM32) += stm32-flash.c
 client-$(CONFIG_SOC_STM32) += stm32-flash.c
@@ -12,3 +12,5 @@ stage0-$(CONFIG_SOC_SAMD) += samd-nvmctrl.c
 client-$(CONFIG_SOC_SAMD) += samd-nvmctrl.c
 
 boot-$(CONFIG_KERNEL_MICRO) += avr-spm.c
+
+boot-$(CONFIG_DRIVER_CFI_INTEL) += cfi-intel.c

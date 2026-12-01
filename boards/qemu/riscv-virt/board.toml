@@ -1,0 +1,16 @@
+# QEMU virt, riscv32 (CFI parallel flash, 16550 UART, CLINT)
+# (the keys: boards/README.md)
+category = "RISC-V"
+status = "emulator"
+console = "16550 UART at 0x10000000"
+
+# a board-built (BUILD_GENERIC) board brings its own recipe
+[toolchain]
+cc = "riscv64-unknown-elf-gcc"          # override: $MU_RISCV_CC
+cflags = ["-march=rv32imac_zicsr_zifencei", "-mabi=ilp32", "-Os", "-g", "-std=c11", "-Wall", "-Wextra",
+          "-Wno-unused-parameter", "-ffunction-sections", "-fdata-sections", "-ffreestanding", "-fno-common"]
+ldflags = ["--specs=picolibc.specs", "-nostartfiles", "-Wl,--gc-sections"]
+link = "link.ld"                        # in this directory
+header = "board.h"                      # included by the generated config header
+flash_base = 0x20000000                 # where the bootloader runs (flash bank 0)
+region = "256K"                         # what link.ld gives it

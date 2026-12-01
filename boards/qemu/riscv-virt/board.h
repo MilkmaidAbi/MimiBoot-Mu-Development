@@ -6,13 +6,13 @@
  * chip, which the CFI driver programs while the CPU runs from bank 0. RAM is
  * at 0x80000000; the bootloader keeps the top 1 MB for itself.
  *
- * Until the Kconfig build exists this header is the board's whole config:
- * features not set here take their defaults from include/sly/features.h.
+ * The hardware only: the options (CONFIG_*) come from Kconfig, in the header
+ * MuConfigurator generates, which includes this one (board.toml: header).
  */
 #ifndef BOARD_QEMU_RISCV_VIRT_H
 #define BOARD_QEMU_RISCV_VIRT_H
 
-#define SLY_BOARD_NAME      "qemu-riscv-virt"
+#define SLY_BOARD_NAME      "riscv-virt"
 #define SLY_TARGET          "riscv-virt"        /* images must carry this */
 
 /* memory */
@@ -29,11 +29,5 @@
 #define SLY_CLINT_BASE      0x02000000u
 #define SLY_CLINT_HZ        10000000u
 #define SLY_SIFIVE_TEST     0x00100000u         /* QEMU's test device: reset / power off */
-
-/* features (the rest: features.h defaults) */
-#define CONFIG_BAUD         115200
-#define CONFIG_BREAK_IN_MS  300
-#define CONFIG_IMG_MCUBOOT  1
-#define CONFIG_SMP          1
 
 #endif

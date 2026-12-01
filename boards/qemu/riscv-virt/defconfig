@@ -1,0 +1,4 @@
+# QEMU virt, riscv32: Zephyr images and mcumgr too, as the board's tests use them
+CONFIG_BOARD_QEMU_RISCV_VIRT=y
+CONFIG_IMG_MCUBOOT=y
+CONFIG_SMP=y

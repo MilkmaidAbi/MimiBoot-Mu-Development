@@ -1,0 +1,2 @@
+# Boards that bring code of their own (most are data only: board.toml)
+subdir-$(CONFIG_BOARD_QEMU_RISCV_VIRT) += qemu/riscv-virt

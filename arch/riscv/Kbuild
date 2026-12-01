@@ -1,0 +1,3 @@
+# RISC-V, machine mode, bare metal: reset entry, starting images, faults
+# (the RP2350's RISC-V cores start through the Pico SDK instead)
+boot-$(CONFIG_BUILD_GENERIC) += head.S boot.c

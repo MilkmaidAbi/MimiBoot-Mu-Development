@@ -1,0 +1,3 @@
+config BOARD_QEMU_RISCV_VIRT
+	bool "QEMU virt, riscv32 (CFI parallel flash, 16550 UART, CLINT)"
+	select SOC_RISCV_VIRT

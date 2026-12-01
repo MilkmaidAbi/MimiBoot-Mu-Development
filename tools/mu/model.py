@@ -56,7 +56,7 @@ MENUS = {
                      "source tree you can build without MuConfigurator."),
 }
 PLATFORM_CORE = {"KERNEL_FULL": "komorebi", "KERNEL_MICRO": "lite"}
-PLATFORM_BUILD = {"BUILD_MCU": "mcu", "BUILD_PICO": "pico", "BUILD_AVR": "avr"}
+PLATFORM_BUILD = {"BUILD_MCU": "mcu", "BUILD_PICO": "pico", "BUILD_AVR": "avr", "BUILD_GENERIC": "generic"}
 PLATFORM_VENDOR = {"SOC_STM32": "stm32", "SOC_NRF": "nrf", "SOC_SAMD": "samd"}
 
 
@@ -218,6 +218,8 @@ class Target:
                 rows.append(("console", f"UART, TX {self.get('tx')} RX {self.get('rx')}"))
         elif self.build == "pico":
             rows.append(("console", "USB (CDC serial)"))
+        elif self.build == "generic":
+            rows.append(("console", self.board.get("console", "(see the board's files)")))
         else:
             rows.append(("console", f"UART0 at {self.get('baud', 115200)} baud, {self.get('f_cpu', 16000000) // 1000000} MHz"))
         io = []

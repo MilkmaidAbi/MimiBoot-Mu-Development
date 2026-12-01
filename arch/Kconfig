@@ -44,3 +44,11 @@ config BUILD_AVR
 	help
 	  Built by MuConfigurator with avr-gcc, in the smallest boot section that
 	  fits.
+
+config BUILD_GENERIC
+	bool
+	help
+	  Built by MuConfigurator from the board's own recipe: the compiler,
+	  flags and linker script in its board.toml ([toolchain]), its platform
+	  code (board.c) through Kbuild, its header through the generated one.
+	  For boards whose platform is a board file rather than SoC data.

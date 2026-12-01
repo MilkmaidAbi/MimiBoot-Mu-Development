@@ -1,3 +1,4 @@
 # Architectures: entry, starting images, faults. The Pico SDK brings its own for RP boards.
 subdir-$(CONFIG_ARCH_ARM)  += arm
 subdir-$(CONFIG_ARCH_AVR)  += avr
+subdir-$(CONFIG_ARCH_RISCV) += riscv

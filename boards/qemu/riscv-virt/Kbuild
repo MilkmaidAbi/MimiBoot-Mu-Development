@@ -1,0 +1,2 @@
+# The board's platform: layout, devices, reset
+boot-y += board.c

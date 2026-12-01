@@ -15,3 +15,7 @@ about = "Classic AVR (Arduino Uno, Nano, Mega...) with the small Lite core, and 
 title = "Raspberry Pi"
 categories = ["Pico boards", "Other RP2350 boards"]
 about = "RP2040 and RP2350 (Arm and RISC-V) with the original RP ports on the Pico SDK: USB console, UF2, fixed flash presets."
+[maker.qemu]
+title = "QEMU (emulated machines)"
+categories = ["RISC-V"]
+about = "Machines that exist only in QEMU, for bringing up an architecture before any hardware: the RISC-V virt machine with parallel flash, a 16550 UART and a CLINT."

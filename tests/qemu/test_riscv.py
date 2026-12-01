@@ -39,8 +39,10 @@ def run(cmd, **kw):
 
 
 def build_loader(work: Path) -> Path:
-    o = work / "boot"
-    run(["make", "-s", "-f", "boards/qemu/riscv-virt/Makefile", f"O={o}", f"CROSS={CC[:-3]}"], cwd=ROOT)
+    """the board's defconfig, built by MuConfigurator (a board-built board: its board.toml says how)"""
+    o, cfg = work / "boot", work / "boot.config"
+    run([sys.executable, ROOT / "mu", "-c", cfg, "defconfig", "riscv-virt"], cwd=work)
+    run([sys.executable, ROOT / "mu", "-c", cfg, "build", "-o", o], cwd=work)
     return o / "slyvixen.bin"
 
 

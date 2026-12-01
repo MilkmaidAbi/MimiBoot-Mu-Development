@@ -13,7 +13,7 @@ config IMG_NATIVE
 
 config IMG_MCUBOOT
 	bool "Zephyr / MCUboot images (imgtool, west sign)"
-	depends on BUILD_MCU || BUILD_PICO
+	depends on BUILD_MCU || BUILD_PICO || BUILD_GENERIC
 	help
 	  Boot images in MCUboot format: what Zephyr builds with
 	  CONFIG_BOOTLOADER_MCUBOOT=y and signs with imgtool / west sign.

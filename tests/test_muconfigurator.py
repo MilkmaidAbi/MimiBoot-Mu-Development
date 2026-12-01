@@ -32,7 +32,7 @@ def main():
         cfg = Config(db, name)
         errs = [m for lvl, m in cfg.problems() if lvl == "error"]
         check(not errs, f"{name}: default config has errors {errs}")
-        check(cfg.t.core in ("komorebi", "lite") and cfg.t.build in ("mcu", "pico", "avr"), f"{name}: core/build")
+        check(cfg.t.core in ("komorebi", "lite") and cfg.t.build in ("mcu", "pico", "avr", "generic"), f"{name}: core/build")
 
     # every chip is reachable from a board (so --build-all compiles every chip's configuration)
     used = {b["chip"] for b in db.boards.values()}

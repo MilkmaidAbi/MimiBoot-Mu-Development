@@ -20,7 +20,8 @@ from .model import ROOT, Config
 
 ARCH_NAMES = {"ARCH_ARM": "arm", "ARCH_AVR": "avr", "ARCH_RISCV": "riscv"}
 KERNEL_NAMES = {"komorebi": "full", "lite": "micro"}
-IMAGE_FILES = ["mimiboot.bin", "mimiboot.hex", "mimiboot.elf", "mimiboot-lite.hex", "mimiboot-lite.elf"]
+IMAGE_FILES = ["mimiboot.bin", "mimiboot.hex", "mimiboot.elf", "mimiboot-lite.hex", "mimiboot-lite.elf", "slyvixen.bin",
+               "slyvixen.elf"]
 
 
 def platform(cfg: Config) -> list[str]:
@@ -77,7 +78,7 @@ def cmake(cfg: Config, out: Path | None = None, info: dict | None = None) -> str
         L.append(f"set(SLYVIXEN_OUTPUT_DIR {_cmake_str(out.as_posix())})")
         for f in IMAGE_FILES:
             if (out / f).exists():
-                var = "SLYVIXEN_" + f.replace("mimiboot-lite", "lite").replace("mimiboot", "image").replace(".", "_").upper()
+                var = "SLYVIXEN_" + f.replace("mimiboot-lite", "lite").replace("mimiboot", "image").replace("slyvixen", "image").replace(".", "_").upper()
                 L.append(f"set({var} {_cmake_str((out / f).as_posix())})")
     L.append("")
     for s in d["platform"]:
@@ -189,7 +190,7 @@ def compile_commands(cfg: Config, out: Path, info: dict) -> list[dict]:
     if not r.get("sources") or not r.get("cflags"):
         return []
     from .build import arm_gcc, avr_gcc
-    cc = (avr_gcc() if cfg.t.build == "avr" else arm_gcc()) or r.get("cc", "cc")
+    cc = r.get("cc_path") or (avr_gcc() if cfg.t.build == "avr" else arm_gcc()) or r.get("cc", "cc")
     root = cfg.db.root
     if cfg.t.build == "avr":
         extra = ["-include", (out / r.get("config", "mu_config.h")).as_posix(), "-I.", "-Iinclude"]

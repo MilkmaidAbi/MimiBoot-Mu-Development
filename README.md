@@ -25,7 +25,7 @@ crypto/         SHA-2, Ed25519, ECDSA P-256, LMS, AES/X25519
 arch/           arm/cortex-m, avr, riscv: entry, starting images, faults, memory model
 drivers/        flash/  serial/  timer/  gpio/  usb/ - one file per hardware block
 soc/            chip families that need more than drivers (STM32, nRF, SAM D, RP2040/RP2350)
-boards/         a board wires drivers into a platform: qemu/riscv-virt
+boards/         board modules: data (board.toml), or code too (qemu/riscv-virt)
 include/sly/        the kernel's own interfaces (platform.h: the device classes)
 include/slyvixen/   formats shared with apps and host tools (image, log, handoff, record)
 client/         the library apps link to talk to the bootloader
@@ -66,7 +66,7 @@ split costs no bytes.
 | STM32, nRF51/52, SAM D21/D51 (Cortex-M) | from MimiBoot-Mu: every board builds; STM32F405, STM32F100 and nRF51 run in QEMU (86 checks); one Nucleo-F103RB ran MimiBoot-Mu 3.0.0 on hardware |
 | RP2040, RP2350 | build with Pico SDK 2.2.0 (2.3 moved the SDK linker scripts the build edits) |
 | megaAVR (micro kernel) | every board builds at the same size as MimiBoot-Mu Lite (Uno 1604 B); runs in simavr with real avrdude uploads |
-| RISC-V (QEMU virt) | new: boots in place from flash bank 1, boot log and uploads through the CFI driver, trial rollback, all in QEMU |
+| RISC-V (QEMU virt) | boots in place from flash bank 0 with its slots on bank 1, boot log and uploads through the CFI driver, trial rollback, all in QEMU; built by `mu` from the board's own recipe |
 
 Known problems carried over from MimiBoot-Mu are listed in [BUGS.md](BUGS.md);
 they are fixed after the port reaches parity, each with a regression test.
@@ -87,9 +87,8 @@ menu, the command line, `make`, or CMake. See [docs/mu.md](docs/mu.md).
 
 Linux or WSL. The images that MimiBoot-Mu sized its regions for come from Arm
 GNU Toolchain 15.2.rel1 and avr-gcc 7.3 (Arduino's); newer distribution
-compilers make some boards too big for their regions. The RISC-V board still
-builds on its own: `make -f boards/qemu/riscv-virt/Makefile`
-(riscv64-unknown-elf-gcc with picolibc).
+compilers make some boards too big for their regions. The RISC-V board needs
+riscv64-unknown-elf-gcc with picolibc.
 
 ```
 python3 tests/run.py                         # the kernel on the host: simulated flash, power cuts, crypto

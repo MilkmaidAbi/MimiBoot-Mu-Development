@@ -1,0 +1,10 @@
+# QEMU's virt machines: a board file describes them (boards/qemu/riscv-virt), this says what they are.
+
+config SOC_RISCV_VIRT
+	bool
+	select ARCH_RISCV
+	select KERNEL_FULL
+	select BUILD_GENERIC
+	select DRIVER_CFI_INTEL
+	select DRIVER_NS16550
+	select DRIVER_RISCV_CLINT

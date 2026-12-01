@@ -40,14 +40,14 @@ def render(db: Db) -> str:
                 where.append(" / ".join({"komorebi": "full core", "lite": "AVR Lite"}[c] for c in o.cores))
             if o.builds:
                 where.append("builds: " + ", ".join({"mcu": "STM32/nRF/SAMD", "pico": "RP2040/RP2350",
-                                                     "avr": "AVR"}[b] for b in o.builds))
+                                                     "avr": "AVR", "generic": "board-built"}[b] for b in o.builds))
             default = o.default
             if o.kind == "bool":
                 default = "on" if o.default else "off"
             extra = [f"default **{default}**"]
             for b, v in o.default_for.items():
                 extra.append(f"{'on' if v is True else 'off' if v is False else v} on "
-                             + {"mcu": "STM32/nRF/SAMD", "pico": "RP", "avr": "AVR"}[b])
+                             + {"mcu": "STM32/nRF/SAMD", "pico": "RP", "avr": "AVR", "generic": "board-built"}[b])
             if o.choices:
                 extra.append("one of " + ", ".join(f"`{c}`" for c in o.choices))
             if o.range:

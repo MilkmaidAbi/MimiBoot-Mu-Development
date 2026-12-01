@@ -1,2 +1,3 @@
-# Serial consoles (ns16550.c: boards/qemu/riscv-virt)
+# Serial consoles
 boot-$(CONFIG_KERNEL_MICRO) += avr-usart.c
+boot-$(CONFIG_DRIVER_NS16550)  += ns16550.c

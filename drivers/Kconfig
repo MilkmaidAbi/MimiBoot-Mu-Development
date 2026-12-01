@@ -1,0 +1,20 @@
+# Drivers that a SoC brings in with `select`: nothing here has a prompt.
+# (The older on-chip drivers are picked by their SoC family directly, in their
+# directories' Kbuild files: SOC_STM32, SOC_NRF, SOC_SAMD.)
+
+config DRIVER_CFI_INTEL
+	bool
+	help
+	  Parallel NOR flash with the CFI Intel command set
+	  (drivers/flash/cfi-intel.c): one driver, any number of chips.
+
+config DRIVER_NS16550
+	bool
+	help
+	  A 16550-compatible UART as the console (drivers/serial/ns16550.c).
+
+config DRIVER_RISCV_CLINT
+	bool
+	help
+	  The RISC-V CLINT's machine timer as the millisecond clock
+	  (drivers/timer/riscv-clint.c).

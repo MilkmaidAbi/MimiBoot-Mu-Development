@@ -13,6 +13,7 @@ orsource "boards/*/*/Kconfig.defconfig"
 orsource "soc/*/*/Kconfig.defconfig"
 
 source "arch/Kconfig"
+source "drivers/Kconfig"
 source "soc/Kconfig"
 source "boards/Kconfig"
 

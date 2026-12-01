@@ -45,7 +45,7 @@ def tree_checks(db: Db):
         t = db.target(name)
         cfg = Config(db, name)
         cfg._sync()
-        y = {s for s in ("KERNEL_FULL", "KERNEL_MICRO", "BUILD_MCU", "BUILD_PICO", "BUILD_AVR") if k.syms[s].tri_value == 2}
+        y = {s for s in ("KERNEL_FULL", "KERNEL_MICRO", "BUILD_MCU", "BUILD_PICO", "BUILD_AVR", "BUILD_GENERIC") if k.syms[s].tri_value == 2}
         want = {{"komorebi": "KERNEL_FULL", "lite": "KERNEL_MICRO"}[t.core], "BUILD_" + t.build.upper()}
         check(f"{name}: Kconfig ({sorted(y)}) and its SoC data ({t.core}, {t.build}) agree", y == want)
         check(f"{name}: board module {t.dir} has a defconfig", (ROOT / t.dir / "defconfig").exists())
@@ -66,10 +66,6 @@ def tree_checks(db: Db):
 # sources no Kbuild names yet, and why
 KBUILD_EXEMPT = {
     "soc/raspberrypi/": "the Pico SDK targets in CMakeLists.txt add their platform files themselves",
-    "arch/riscv/": "boards/qemu/riscv-virt builds from its own Makefile for now",
-    "boards/qemu/riscv-virt/": "the same",
-    "drivers/flash/cfi-intel.c": "the same", "drivers/serial/ns16550.c": "the same",
-    "drivers/timer/riscv-clint.c": "the same",
 }
 
 

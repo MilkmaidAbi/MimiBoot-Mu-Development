@@ -5,4 +5,4 @@
 # under the Kconfig symbols that need them (boot-$(CONFIG_SOC_STM32) += ...).
 # tools/mu/kbuild.py reads them; the link order is the order they are met in.
 
-subdir-y += arch kernel crypto state proto console client drivers soc
+subdir-y += arch kernel crypto state proto console client drivers soc boards

@@ -17,7 +17,7 @@ from .model import Config, parse_size
 
 FLASH_TYPES = set("TtRrDdVvWw")
 RAM_TYPES = set("DdBbVv")
-ELF_NAMES = ["mimiboot.elf", "mimiboot-lite.elf", "stage1-s1a.elf"]
+ELF_NAMES = ["mimiboot.elf", "mimiboot-lite.elf", "slyvixen.elf", "stage1-s1a.elf"]
 
 
 def _nm(gcc: str) -> str:
@@ -46,7 +46,7 @@ def symbols(elf: Path, gcc: str, root: Path) -> list[dict]:
 
 
 def group_of(f: str) -> str:
-    if not f:
+    if not f or f.startswith(("/", "./", "../")):         # not in the tree: libc, libgcc, the toolchain's
         return "(libc, libgcc, asm)"
     parts = f.split("/")
     if parts[0] in ("drivers", "soc", "arch", "third_party", "kernel") and len(parts) > 2:
@@ -56,7 +56,7 @@ def group_of(f: str) -> str:
 
 def report(cfg: Config, out: Path, info: dict) -> dict:
     from .build import arm_gcc, avr_gcc
-    gcc = avr_gcc() if cfg.t.build == "avr" else arm_gcc()
+    gcc = (info.get("recipe") or {}).get("cc_path") or (avr_gcc() if cfg.t.build == "avr" else arm_gcc())
     root = cfg.db.root
     elf = next((out / n for n in ELF_NAMES if (out / n).exists()), None)
     d = {"board": cfg.board, "flash_used": info.get("flash_used"), "flash_region": info.get("flash_region"),
@@ -65,8 +65,9 @@ def report(cfg: Config, out: Path, info: dict) -> dict:
     lay_doc = json.loads((out / "layout.json").read_text()) if (out / "layout.json").exists() else None
     if lay_doc:
         flash_lo, flash_hi = lay_doc["flash_base"], lay_doc["flash_base"] + lay_doc["flash_size"]
-    else:                                       # AVR: flash from 0
-        flash_lo, flash_hi = 0, parse_size(cfg.t.board.get("flash", cfg.t.get("flash") or "0"))
+    else:                                       # AVR: flash from 0; a board-built board says where (flash_base)
+        flash_lo = int(info.get("flash_base") or 0)
+        flash_hi = flash_lo + parse_size(cfg.t.board.get("flash", cfg.t.get("flash") or "0"))
     ram_bytes = parse_size(cfg.t.get("ram") or "0") or (1 << 30)
     if elf and gcc:
         def real(s):
@@ -74,6 +75,8 @@ def report(cfg: Config, out: Path, info: dict) -> dict:
             come out of nm as read-only data with a "size" up to the next symbol"""
             if s["type"] in "TtRr":
                 return flash_lo <= s["addr"] < flash_hi
+            if group_of(s["file"]).startswith("(") and s["size"] > 64 * 1024:   # a region marker (heap, stack)
+                return False
             return s["type"] in "DdBbVv" and s["size"] <= ram_bytes
         syms = [s for s in symbols(elf, gcc, root) if real(s)]
         groups, files = {}, {}
