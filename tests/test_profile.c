@@ -56,6 +56,28 @@ static void put_mcuboot(int slot, uint32_t seed) {
     memset(sim_flash + end - 0x100, 0xFF, 0x100);   // a clean trailer area
 }
 
+// put_mcuboot()'s image with IMAGE_F_RAM_LOAD: MCUboot's digest covers header + image (+ protected
+// TLVs); the bootloader copies the image to `load` and must check that copy against it
+__attribute__((unused)) static void put_mcuboot_ram(int slot, uint32_t seed, uint32_t load) {
+    uint32_t off = sim_port.layout->slot[slot].offset;
+    uint8_t img[0x200 + 1024 + 4 + 36];
+    memset(img, 0, sizeof img);
+    uint32_t magic = 0x96f3b83du, hs = 0x200, isz = 1024, flags = 0x20;
+    memcpy(img, &magic, 4);
+    memcpy(img + 4, &load, 4);
+    img[8] = (uint8_t)hs; img[9] = (uint8_t)(hs >> 8);
+    memcpy(img + 12, &isz, 4);
+    memcpy(img + 16, &flags, 4);
+    img[20] = 1; img[21] = 2; img[22] = 3;
+    payload(img + hs, isz, seed);
+    uint8_t* t = img + hs + isz;
+    t[0] = 0x07; t[1] = 0x69; t[2] = 40; t[3] = 0;
+    t[4] = 0x10; t[5] = 0; t[6] = 32; t[7] = 0;
+    sly_sha256_t s; sly_sha256_init(&s); sly_sha256_update(&s, img, hs + isz); sly_sha256_final(&s, t + 8);
+    memset(sim_flash + off, 0xFF, 0x2000);
+    memcpy(sim_flash + off, img, sizeof img);
+}
+
 // MCUboot's image trailer at the end of the slot (bootutil_misc.h): magic in the
 // last 16 bytes, image_ok at ALIGN_DOWN(size - 16 - align, align). align 8 has
 // its own 16-byte magic; other values put the align in the first two bytes.
@@ -229,6 +251,22 @@ int main(void) {
         CHECK(sly_mcuboot_probe(&sim_port, SLY_SLOT_A, &inf) == SLY_OK && inf.hdr.security_version == 7,
               "SEC_CNT in the protected TLVs: taken (got %u)", (unsigned)inf.hdr.security_version);
     }
+
+#if CONFIG_RAM_IMAGES
+    // an MCUboot RAM-load image: the copy in RAM is checked against MCUboot's digest, which also
+    // covers the header (BUGS.md 6: compared with the copy alone, it could never boot)
+    sim_reset();
+    put_mcuboot_ram(SLY_SLOT_A, 12, SIM_RAM_BASE + 0x8000);
+    o = sim_power_on();
+    CHECK(o == SIM_BOOTED && sim.booted_slot == SLY_SLOT_A, "MCUboot RAM-load image boots (%d, slot %d)", o, sim.booted_slot);
+    CHECK(!memcmp(sim_ram + 0x8000, sim_flash + sim_port.layout->slot[SLY_SLOT_A].offset + 0x200, 1024),
+          "its image is in RAM at its load address");
+    sim_reset();
+    put_mcuboot_ram(SLY_SLOT_A, 12, SIM_RAM_BASE + 0x8000);
+    sim_flash[sim_port.layout->slot[SLY_SLOT_A].offset + 0x200 + 77] ^= 0x01;      // the image changed after signing
+    o = sim_power_on();
+    CHECK(o != SIM_BOOTED || sim.booted_slot != SLY_SLOT_A, "a damaged MCUboot RAM-load image doesn't start");
+#endif
 
     // anything that isn't a trailer magic is ignored
     sim_reset();

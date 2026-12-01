@@ -721,17 +721,50 @@ static int hash_ram(const sly_platform_t *p, const void *mem, uint32_t len, uint
     return SLY_OK;
 }
 
+// feed `len` bytes of flash into a hash
+static int hash_flash_part(const sly_platform_t *p, uint32_t off, uint32_t len, sly_sha256_t *s) {
+    uint8_t buf[64];
+    while (len) {
+        uint32_t n = len < sizeof buf ? len : (uint32_t)sizeof buf;
+        if (sly_flash_read(p, off, buf, n) != SLY_OK)
+            return SLY_E_IO;
+        sly_sha256_update(s, buf, n);
+        off += n;
+        len -= n;
+    }
+    return SLY_OK;
+}
+
 // copy a RAM image's payload from its slot and check the copy (that is what runs)
-static int stage_ram(const sly_platform_t *p, int slot, const sly_image_hdr_t *hdr) {
+static int stage_ram(const sly_platform_t *p, int slot, const sly_slot_info_t *in) {
+    const sly_image_hdr_t *hdr = &in->hdr;
     if (!CONFIG_RAM_IMAGES || !p->boot->ram_ptr || !p->boot->launch_ram)
         return SLY_E_UNSUPP;
     uint8_t *dst = p->boot->ram_ptr(hdr->load_addr, hdr->payload_size);
     if (!dst)
         return SLY_E_REFUSED;
-    if (sly_flash_read(p, p->layout->slot[slot].offset + hdr->payload_offset, dst, hdr->payload_size) != SLY_OK)
+    uint32_t base = p->layout->slot[slot].offset;
+    if (sly_flash_read(p, base + hdr->payload_offset, dst, hdr->payload_size) != SLY_OK)
         return SLY_E_IO;
     uint8_t got[32];
-    hash_ram(p, dst, hdr->payload_size, got);
+    uint32_t start = in->hash_off, end = in->hash_off + in->hash_len;
+    uint32_t pay = hdr->payload_offset, pend = hdr->payload_offset + hdr->payload_size;
+    if (start == pay && end == pend) {
+        hash_ram(p, dst, hdr->payload_size, got);           // the digest is the payload's (MimiBoot images)
+    } else {
+        // the digest covers more than the payload (MCUboot: header + image + protected TLVs):
+        // the bytes around the image from flash, the image itself from the copy in RAM
+        if (start > pay || end < pend)
+            return SLY_E_CORRUPT;
+        sly_sha256_t s;
+        sly_sha256_init(&s);
+        if (hash_flash_part(p, base + start, pay - start, &s) != SLY_OK)
+            return SLY_E_IO;
+        sly_sha256_update(&s, dst, hdr->payload_size);
+        if (hash_flash_part(p, base + pend, end - pend, &s) != SLY_OK)
+            return SLY_E_IO;
+        sly_sha256_final(&s, got);
+    }
     if (sly_ct_diff(got, hdr->sha256, 32) != 0)
         return SLY_E_CORRUPT;
     return sly_ct_diff(hdr->sha256, got, 32) == 0 ? SLY_OK : SLY_E_CORRUPT;
@@ -857,7 +890,7 @@ int sly_boot(const sly_platform_t *p, sly_bcl_t *log, const sly_config_t *cfg, s
     if (!checked) {
         rc = SLY_E_REFUSED;                      // a check that "passed" without its proof: glitch or bug
     } else if (hdr->load_type == SLY_LOAD_RAM) {
-        rc = stage_ram(p, slot, hdr);
+        rc = stage_ram(p, slot, &info[slot]);
         if (rc == SLY_OK) {
             if (CONFIG_TRIAL_WATCHDOG && plan->choice.trial && p->wdt->arm)
                 p->wdt->arm(wd);

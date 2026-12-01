@@ -48,10 +48,11 @@ found by reading the code only.
 
 ## From reading
 
-6. **MCUboot RAM-load images can never boot** `kernel/policy.c` `stage_ram()`
+6. **FIXED: MCUboot RAM-load images could never boot** `kernel/policy.c` `stage_ram()`
    hashes the copied payload and compares it with the MCUboot digest, which
-   covers header + image + protected TLVs. They never match, and the image is
-   marked "bad hash" (fails closed).
+   covers header + image + protected TLVs. They never matched, and the image was
+   marked "bad hash" (failed closed). Now the copy is hashed with the header and
+   TLVs from flash around it, as the digest defines (`tests/test_profile.c`).
 
 7. **Console unlock challenge can repeat on chips without a hardware RNG**
    (`console/console.c` `make_nonce`, every chip but nRF) The nonce is built
