@@ -75,10 +75,9 @@ found by reading the code only.
    boot section". The measuring link no longer pins the table; the build now says
    "2052 bytes don't fit the largest boot section (2048)". AVR images unchanged.
 
-## Documentation
+## Documentation (all fixed)
 
-- docs/ZEPHYR-FREERTOS.md and docs/OPTIONS.md (IMG_MCUBOOT help) say SMP
-  uploads aren't supported; they are (`proto/smp.c`, CONFIG_SMP).
-- `include/sly/kernel.h` mentions `mb_watch.c` / `mb_gfx.c`, which don't exist.
-- tests/build.sh is stale (misses lms, mailbox and the ctl library); tests/run.py
-  is the real entry point.
+- docs/ZEPHYR-FREERTOS.md and the IMG_MCUBOOT help said SMP uploads aren't
+  supported; they are (`proto/smp.c`, CONFIG_SMP).
+- `include/sly/kernel.h` mentioned watch/graphics files that don't exist.
+- tests/build.sh was stale; its kernel list now comes from the Kbuild files.

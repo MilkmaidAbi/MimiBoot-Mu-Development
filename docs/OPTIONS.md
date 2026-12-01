@@ -122,7 +122,7 @@ The SHA-256 TLV is checked like any image hash; an ED25519 TLV is checked agains
 
 MuConfigurator writes a devicetree overlay (zephyr-partitions.overlay) so the Zephyr app links at the right slot.
 
-A Zephyr app confirms itself MCUboot's way (boot_write_img_confirmed(), the image_ok flag in the slot's trailer): MimiBoot honours that. Not supported: encrypted images, 'pure' signatures, MCUboot swap modes, mcumgr uploads.
+A Zephyr app confirms itself MCUboot's way (boot_write_img_confirmed(), the image_ok flag in the slot's trailer): MimiBoot honours that. mcumgr uploads work with SMP (Console menu). Not supported: images stored encrypted in their slot (ENCRYPTED_IMAGES decrypts on the way in instead), 'pure' signatures, MCUboot swap modes.
 
 C macro: `CONFIG_IMG_MCUBOOT`
 

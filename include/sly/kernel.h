@@ -358,10 +358,10 @@ void sly_console(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg, sly
 void sly_printf(const sly_platform_t* p, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
 
 /* The menu sly_main shows when it stops: the text console by default. A port
- * can override it with its own UI by setting sly_menu_override (the watch
- * variant registers a graphical LCD menu: port/rp2350/sly_watch.c +
- * core/sly_gfx.c). Left NULL, sly_menu falls back to the text console. A
- * function pointer, not a weak symbol, so it works on every host too. */
+ * can override it with its own UI by setting sly_menu_override (a graphical
+ * menu on a board with a display, say; none in this tree yet). Left NULL,
+ * sly_menu falls back to the text console. A function pointer, not a weak
+ * symbol, so it works on every host too. */
 typedef void (*sly_menu_fn)(const sly_platform_t* p, sly_bcl_t* log, sly_config_t* cfg,
                            sly_slot_info_t info[SLY_MAX_SLOTS], const sly_plan_t* plan);
 extern sly_menu_fn sly_menu_override;

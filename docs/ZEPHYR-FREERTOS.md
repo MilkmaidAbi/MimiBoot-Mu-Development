@@ -75,9 +75,9 @@ imgtool needs anyway for `--confirm`. When MimiBoot itself installs an image int
 slot, it erases the slot's last sector too, so an old image's trailer can't confirm
 the new one.
 
-Not supported yet: MCUboot's swap modes (images move between slots) and mcumgr's
-image upload protocol (SMP). Upload with mbtool, or write the slot from the app with
-MimiBoot's client library.
+Uploads: mcumgr, smpmgr and the other SMP clients work when the bootloader is built
+with SMP (`mu set SMP=y`), as do mbtool and the app writing a slot with MimiBoot's
+client library. Not supported yet: MCUboot's swap modes (images move between slots).
 
 ## FreeRTOS, bare metal, Arduino-STM32
 
