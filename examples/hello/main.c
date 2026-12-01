@@ -14,8 +14,8 @@
 #include <stdio.h>
 #include "pico/stdlib.h"
 #include "client/mb_client.h"
-#include "port/rp2350/mb_rp2350.h"
-#include "mimiboot/mb_handoff.h"
+#include "soc/raspberrypi/rp2350/rp2350.h"
+#include "slyvixen/handoff.h"
 #include "hardware/watchdog.h"
 
 MB_HANDOFF_BUFFER;              // MimiBoot writes the boot info here; mbtool finds it in the ELF

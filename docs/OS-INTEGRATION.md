@@ -22,7 +22,7 @@ library (`client/mb_client.c`, plus `client/mb_ctl.c` for the shell commands):
 
 ```c
 #include "client/mb_client.h"
-#include "mimiboot/mb_handoff.h"
+#include "slyvixen/handoff.h"
 
 MB_HANDOFF_BUFFER;                       // 320 bytes the C runtime leaves alone
 

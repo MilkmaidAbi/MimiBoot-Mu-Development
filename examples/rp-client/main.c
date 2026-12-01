@@ -2,10 +2,10 @@
 #include "client/mb_client.h"
 #include "pico/stdlib.h"
 #if PICO_RP2040
-#include "port/rp2040/mb_rp2040.h"
+#include "soc/raspberrypi/rp2040/rp2040.h"
 #define BOOT_PORT mb_rp2040_port
 #else
-#include "port/rp2350/mb_rp2350.h"
+#include "soc/raspberrypi/rp2350/rp2350.h"
 #define BOOT_PORT mb_rp2350_port
 #endif
 #include <stdio.h>

@@ -1,5 +1,5 @@
 /*
- * Fuzz target: the console upload protocol (core/mb_recv.c) into a flash slot.
+ * Fuzz target: the console upload protocol (proto/recv.c) into a flash slot.
  * The first 256 bytes become the image header (magic, version, size and CRC
  * made right, so the fuzzer gets past them); the rest is a list of
  * [off32][len16][data] frames, each sent with a correct CRC (byte 0 bit 0

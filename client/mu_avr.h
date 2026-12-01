@@ -25,7 +25,7 @@
 #include <avr/pgmspace.h>
 #include <avr/wdt.h>
 #include <stdint.h>
-#include "mu_lite.h"
+#include "slyvixen/micro.h"
 
 #ifndef MU_BOOT_SIZE
 #define MU_BOOT_SIZE 2048UL

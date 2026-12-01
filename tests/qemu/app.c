@@ -4,7 +4,7 @@
  * then idles. Legacy USART (F1/F2/F4) at UART.
  */
 #include <stdint.h>
-#include "mimiboot/mb_handoff.h"
+#include "slyvixen/handoff.h"
 
 #ifndef UART
 #define UART 0x40011000u

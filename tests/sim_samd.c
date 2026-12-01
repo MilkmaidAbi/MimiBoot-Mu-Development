@@ -1,5 +1,5 @@
 /*
- * Host test: port/samd/samd_flash.c against a model of the SAM D21 / D51
+ * Host test: drivers/flash/samd-nvmctrl.c against a model of the SAM D21 / D51
  * NVM controller, written from the datasheets. Build with -DMB_HOST_SIM
  * -DMB_SAMD_SERIES=21 or 51 (tests/test_sim_flash.py does).
  *
@@ -14,8 +14,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "core/mimiboot.h"
-#include "port/cortexm/mcu.h"
+#include "sly/kernel.h"
+#include "sly/soc.h"
 
 #define NVM         0x41004000u
 #define FLASH       MB_FLASH_SIZE

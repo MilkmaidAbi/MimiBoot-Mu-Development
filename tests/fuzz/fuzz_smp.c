@@ -1,5 +1,5 @@
 /*
- * Fuzz target: SMP (mcumgr) on the console, core/mb_smp.c.
+ * Fuzz target: SMP (mcumgr) on the console, proto/smp.c.
  *
  * Input byte 0 picks the mode: bit 0 raw (the bytes go to the console as they
  * are: the line and base64 decoder), else each [len16 LE][message] piece is

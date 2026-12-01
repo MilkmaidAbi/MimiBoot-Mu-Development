@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build and run the flash-driver model tests on the host (no hardware, no emulator):
-port/samd/samd_flash.c against tests/sim_samd.c, once as SAM D21 and once as D51.
+drivers/flash/samd-nvmctrl.c against tests/sim_samd.c, once as SAM D21 and once as D51.
 Needs a host C compiler (gcc / clang; HOST_CC overrides)."""
 import os
 import shutil
@@ -25,7 +25,7 @@ def main():
         for name, defs in CASES.items():
             exe = Path(td) / (name + (".exe" if os.name == "nt" else ""))
             cmd = [cc, "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", "-DMB_HOST_SIM", "-DMB_FLASH_BASE=0u",
-                   "-DMB_FLASH_SIZE=0x10000u", *defs, "-I.", "-Iinclude", "tests/sim_samd.c", "port/samd/samd_flash.c",
+                   "-DMB_FLASH_SIZE=0x10000u", *defs, "-I.", "-Iinclude", "tests/sim_samd.c", "drivers/flash/samd-nvmctrl.c",
                    "-o", str(exe)]
             r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
             if r.returncode:

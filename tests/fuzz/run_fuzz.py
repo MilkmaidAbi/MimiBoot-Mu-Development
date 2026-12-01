@@ -18,8 +18,8 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-CORE = ["mb_hash", "mb_ed25519", "mb_image", "mb_bcl", "mb_config", "mb_policy", "mb_recv", "mb_console",
-        "mb_control", "mb_grub", "mb_formats", "mb_floor", "mb_ecdsa", "mb_stage0", "mb_smp", "mb_enc", "mb_lms", "mb_mailbox"]
+sys.path.insert(0, str(ROOT / "tools"))
+from mu.sources import KERNEL  # noqa: E402
 TARGETS = ["smp", "recv", "config", "flash"]
 FEATURES = ["-DMB_FEAT_SMP=1", "-DMB_FEAT_ENC=1", "-DMB_FEAT_REVOKE=1", "-DMB_FEAT_ECDSA=1", "-DMB_FEAT_IMG_MCUBOOT=1", "-DMB_FEAT_IMG_RAW=1", "-DMB_FEAT_LMS=1"]
 
@@ -64,7 +64,7 @@ def main():
     bad = []
     for t in targets:
         exe = work / f"fuzz_{t}"
-        src = [f"core/{n}.c" for n in CORE] + ["tests/sim_port.c", f"tests/fuzz/fuzz_{t}.c"]
+        src = list(KERNEL) + ["tests/sim_port.c", f"tests/fuzz/fuzz_{t}.c"]
         r = subprocess.run([cc, "-g", "-O1", "-std=c11", "-fsanitize=fuzzer,address,undefined",
                             "-fno-sanitize-recover=undefined", "-D_GNU_SOURCE", *FEATURES, "-I.", "-Iinclude",
                             *src, "-o", str(exe)], cwd=ROOT, capture_output=True, text=True)

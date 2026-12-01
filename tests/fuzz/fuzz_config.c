@@ -1,5 +1,5 @@
 /*
- * Fuzz target: the boot config parser (core/mb_config.c), and what the boot
+ * Fuzz target: the boot config parser (state/config.c), and what the boot
  * decision does with whatever it parsed.
  */
 #include "tests/sim_port.h"

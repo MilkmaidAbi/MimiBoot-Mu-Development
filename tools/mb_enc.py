@@ -5,7 +5,7 @@ AES-CTR (FIPS-197 / SP 800-38A), and MCUboot's ECIES-X25519 key envelope
 HKDF-SHA256 with no salt and info "MCUBoot_ECIES_v1").
 
 Plain Python, so slow (a few seconds for a large image) but small enough to
-read. Nothing here runs on the device; core/mb_enc.c is the device side.
+read. Nothing here runs on the device; crypto/enc.c is the device side.
 """
 import hashlib
 import hmac

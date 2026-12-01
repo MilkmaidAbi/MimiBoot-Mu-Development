@@ -39,7 +39,7 @@ def makefile(cfg: Config, recipe: dict) -> str:
     name = recipe["target"]
     cflags = " \\\n         ".join(recipe["cflags"])
     if recipe.get("include"):                                   # AVR: the config header is force-included
-        incl = f"-include {recipe['include']} -I."
+        incl = f"-include {recipe['include']} -I. -Iinclude"
     else:
         incl = f"-DMB_CONFIG_HEADER='\"{recipe['config']}\"' -I. -Iinclude"
     ld = " ".join(recipe["ldflags"]) + (f" -T{recipe['linker']}" if recipe.get("linker") else "")
@@ -88,7 +88,8 @@ def export_source(cfg: Config, out: Path, info: dict) -> Path:
         for rel in ["CMakeLists.txt", "pico_sdk_import.cmake", "mimiboot_client.cmake", "LICENSE"]:
             if (ROOT / rel).exists():
                 _copy(rel, dst)
-        for d in ["core", "include", "port/rp2040", "port/rp2350", "client", "tools"]:
+        for d in ["kernel", "state", "console", "proto", "crypto", "include", "soc/raspberrypi", "client", "tools",
+                  "third_party/micro-ecc"]:
             if (ROOT / d).is_dir():
                 shutil.copytree(ROOT / d, dst / d, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         for f in ("mimiboot_config.h", "keys.h"):

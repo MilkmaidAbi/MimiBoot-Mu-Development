@@ -38,7 +38,7 @@
 #ifndef MIMIBOOT_CLIENT_H
 #define MIMIBOOT_CLIENT_H
 
-#include "core/mimiboot.h"
+#include "sly/kernel.h"
 
 typedef struct {
     int slot;  /* the slot this image runs from (MB_SLOT_NONE: not booted by MimiBoot) */

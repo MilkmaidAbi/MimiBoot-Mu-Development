@@ -8,8 +8,8 @@
  * not change flash, or the bootloader's flash tests would prove nothing.
  */
 #include <stdint.h>
-#include "mimiboot/mb_handoff.h"
-#include "mimiboot/mb_record.h"
+#include "slyvixen/handoff.h"
+#include "slyvixen/record.h"
 
 #ifndef NAME
 #define NAME "app"

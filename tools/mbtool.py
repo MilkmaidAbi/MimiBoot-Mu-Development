@@ -68,7 +68,7 @@ RECORD_ADDR = 0             # set by read_input(): the image's mb_boot_record bu
 HANDOFF_SIZE = 0            # set by read_input(): the size of its mb_handoff buffer (160: v1, 320: v2)
 XIP_BASE = 0x10000000
 SRAM_BASE, SRAM_END = 0x20000000, 0x20082000
-# offset, size (bytes) - keep in sync with include/mimiboot/mb_layout.h
+# offset, size (bytes) - keep in sync with include/slyvixen/layout.h
 LAYOUTS = {
     "2m": {"boot": (0, 0x3c000), "log": (0x3c000, 0x2000), "cfg": (0x3e000, 0x2000),
            "a": (0x40000, 0x80000), "b": (0xc0000, 0x80000), "g": (0x140000, 0x40000),
@@ -88,7 +88,7 @@ UF2_FAMILY_RP2350_ARM_S = 0xE48BFF59
 UF2_FAMILY_RP2350_RISCV = 0xE48BFF5A
 UF2_EXT_RP2_IGNORE_BLOCK = 0x9957E3
 
-# mb_image_hdr_t (include/mimiboot/mb_image.h), everything but hdr_crc
+# mb_image_hdr_t (include/slyvixen/image.h), everything but hdr_crc
 HDR_FMT = "<IHHIIII32sIIIIII32s16sB3sIIIH42s64s"
 HDR_FIELDS = ["magic", "hdr_version", "hdr_size", "flags", "load_type", "payload_offset", "payload_size", "sha256",
               "version", "security_version", "build_time", "load_addr", "entry", "trial_timeout_ms", "name", "target",
@@ -787,7 +787,7 @@ UNLOCK_DOMAIN = b"MimiBoot console unlock v1\0"
 
 
 def unlock_message(target: bytes, nonce: bytes) -> bytes:
-    """what the device's 'unlock' checks the signature against (core/mb_console.c)"""
+    """what the device's 'unlock' checks the signature against (console/console.c)"""
     return UNLOCK_DOMAIN + target[:16].ljust(16, b"\0") + nonce
 
 
@@ -795,7 +795,7 @@ REVOKE_DOMAIN = b"MimiBoot revoke v1\0"
 
 
 def revoke_signature(secret: bytes, target: bytes, key_id: int) -> bytes:
-    """what a board with REVOKE_KEYS checks before it stops trusting key_id (core/mb_image.c)"""
+    """what a board with REVOKE_KEYS checks before it stops trusting key_id (kernel/image.c)"""
     return ed25519.sign(secret, REVOKE_DOMAIN + target[:16].ljust(16, b"\0") + struct.pack("<I", key_id))
 
 
@@ -803,7 +803,7 @@ CONFIG_DOMAIN = b"MimiBoot config v1\0"
 
 
 def config_signature(secret: bytes, target: bytes, version: int, text: bytes) -> bytes:
-    """what a CFG_SIGNED board checks (core/mb_config.c cfg_sig_ok)"""
+    """what a CFG_SIGNED board checks (state/config.c cfg_sig_ok)"""
     msg = CONFIG_DOMAIN + target[:16].ljust(16, b"\0") + struct.pack("<II", version, len(text)) \
         + hashlib.sha256(text).digest()
     return ed25519.sign(secret, msg)

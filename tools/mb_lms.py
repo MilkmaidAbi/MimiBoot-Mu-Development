@@ -18,7 +18,7 @@ file is small. The tree's public nodes are cached next to it (.tree); they
 are public, and rebuilt if the cache is missing.
 
 Plain Python, standard library only. Nothing here runs on the device;
-core/mb_lms.c is the device side.
+crypto/lms.c is the device side.
 """
 import hashlib
 import json

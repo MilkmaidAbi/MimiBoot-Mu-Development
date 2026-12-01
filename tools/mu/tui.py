@@ -761,7 +761,7 @@ G = {"sep": " › " if UTF else " > ", "full": "█" if UTF else "#", "empty": "
 
 def layout_lines(cfg: Config) -> list[str]:
     if cfg.t.build != "mcu":
-        return ["RP boards use fixed layouts (2/4/16 MB presets: include/mimiboot/mb_layout.h);",
+        return ["RP boards use fixed layouts (2/4/16 MB presets: include/slyvixen/layout.h);",
                 "AVR keeps one app at address 0 and the bootloader in the boot section."]
     from . import gen
     try:

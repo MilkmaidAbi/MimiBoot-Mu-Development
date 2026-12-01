@@ -9,28 +9,28 @@ if(NOT TARGET mimiboot_client)
     set(_MB ${CMAKE_CURRENT_LIST_DIR})
     add_library(mimiboot_client INTERFACE)
     target_sources(mimiboot_client INTERFACE
-        ${_MB}/core/mb_hash.c
-        ${_MB}/core/mb_ed25519.c
-        ${_MB}/core/mb_image.c
-        ${_MB}/core/mb_bcl.c
-        ${_MB}/core/mb_control.c
-        ${_MB}/core/mb_grub.c
-        ${_MB}/core/mb_config.c
-        ${_MB}/core/mb_recv.c
-        ${_MB}/core/mb_enc.c
-        ${_MB}/core/mb_lms.c
-        ${_MB}/core/mb_floor.c
-        ${_MB}/core/mb_formats.c
+        ${_MB}/crypto/hash.c
+        ${_MB}/crypto/ed25519.c
+        ${_MB}/kernel/image.c
+        ${_MB}/state/bootlog.c
+        ${_MB}/kernel/control.c
+        ${_MB}/state/grub.c
+        ${_MB}/state/config.c
+        ${_MB}/proto/recv.c
+        ${_MB}/crypto/enc.c
+        ${_MB}/crypto/lms.c
+        ${_MB}/state/store.c
+        ${_MB}/kernel/formats.c
         ${_MB}/client/mb_client.c
         ${_MB}/client/mb_ctl.c
     )
     target_include_directories(mimiboot_client INTERFACE ${_MB} ${_MB}/include)
     if(PICO_PLATFORM STREQUAL "rp2040")
-        target_sources(mimiboot_client INTERFACE ${_MB}/port/rp2040/mb_rp2040.c)
+        target_sources(mimiboot_client INTERFACE ${_MB}/soc/raspberrypi/rp2040/rp2040.c)
         target_compile_definitions(mimiboot_client INTERFACE MB_RP2040_CLIENT=1)
         target_link_libraries(mimiboot_client INTERFACE pico_stdlib pico_stdio_usb hardware_watchdog hardware_irq)
     else()
-        target_sources(mimiboot_client INTERFACE ${_MB}/port/rp2350/mb_rp2350.c)
+        target_sources(mimiboot_client INTERFACE ${_MB}/soc/raspberrypi/rp2350/rp2350.c)
         target_compile_definitions(mimiboot_client INTERFACE MB_RP2350_CLIENT=1)
         target_link_libraries(mimiboot_client INTERFACE pico_sha256)
     endif()

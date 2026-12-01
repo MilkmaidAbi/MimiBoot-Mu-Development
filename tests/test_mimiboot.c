@@ -1676,7 +1676,7 @@ static int boot_file(const char* path) {
 }
 
 // ---------------------------------------------------------------------------
-// Two-stage builds: stage 0's choice (core/mb_stage0.c) and stage 1's guards
+// Two-stage builds: stage 0's choice (kernel/stage0.c) and stage 1's guards
 // ---------------------------------------------------------------------------
 #define S1A 3   /* sim_two_stage(): slot 3 = s1a, 4 = s1b */
 #define S1B 4
@@ -1895,7 +1895,7 @@ static void test_two_stage(void) {
 }
 
 // ---------------------------------------------------------------------------
-// the protected store as two units: compaction (core/mb_floor.c)
+// the protected store as two units: compaction (state/store.c)
 // ---------------------------------------------------------------------------
 
 #define REV1 0x11111111u
@@ -1994,7 +1994,7 @@ static void test_store_compaction(void) {
 }
 
 // ---------------------------------------------------------------------------
-// mcumgr / SMP (core/mb_smp.c), with requests made by the smp package (tests/gen_smp.h)
+// mcumgr / SMP (proto/smp.c), with requests made by the smp package (tests/gen_smp.h)
 // ---------------------------------------------------------------------------
 #if MB_FEAT_SMP
 #include "tests/gen_smp.h"

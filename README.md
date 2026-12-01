@@ -205,5 +205,5 @@ arithmetic is micro-ecc (BSD 2-clause, `third_party/micro-ecc`). The USB console
 TinyUSB 0.21.0 (MIT, `third_party/tinyusb`), Arm's CMSIS 6.4.0 core headers
 (Apache-2.0, `third_party/cmsis`) and Microchip's SAM D USB and NVMCTRL register headers
 (Apache-2.0, `third_party/microchip`), all unmodified, with their licence files next to
-them. The AES in `core/mb_enc.c` is adapted from BearSSL's constant-time implementation
+them. The AES in `crypto/enc.c` is adapted from BearSSL's constant-time implementation
 (MIT, Thomas Pornin; the notice is in the file).

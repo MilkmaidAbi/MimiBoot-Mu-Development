@@ -7,7 +7,7 @@ CC=${CC:-gcc}
 OUT=${OUT:-tests/mimiboot_tests}
 python tests/gen_signed.py > tests/gen_signed.h
 $CC -std=c11 -O1 -g -Wall -Wextra -Werror -I. -Iinclude \
-    core/mb_hash.c core/mb_ed25519.c core/mb_image.c core/mb_bcl.c core/mb_config.c core/mb_policy.c \
-    core/mb_recv.c core/mb_console.c core/mb_control.c core/mb_grub.c core/mb_formats.c core/mb_floor.c core/mb_ecdsa.c core/mb_stage0.c core/mb_smp.c core/mb_enc.c client/mb_client.c \
+    crypto/hash.c crypto/ed25519.c kernel/image.c state/bootlog.c state/config.c kernel/policy.c \
+    proto/recv.c console/console.c kernel/control.c state/grub.c kernel/formats.c state/store.c crypto/ecdsa.c kernel/stage0.c proto/smp.c crypto/enc.c client/mb_client.c \
     tests/sim_port.c tests/test_crypto.c tests/test_mimiboot.c -o "$OUT"
 "./$OUT"

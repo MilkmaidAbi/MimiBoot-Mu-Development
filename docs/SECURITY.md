@@ -257,7 +257,7 @@ images: only someone who has unlocked the console can send envelopes to time.
 ## Measured boot (boot record)
 
 With `BOOT_RECORD`, an image that asks for it (an `MB_BOOT_RECORD_BUFFER` in
-its RAM, see `include/mimiboot/mb_record.h`; mbtool puts its address in the
+its RAM, see `include/slyvixen/record.h`; mbtool puts its address in the
 header) gets a record of what held on this boot. MimiBoot writes it after
 every check has passed, right before the jump. It says:
 

@@ -4,7 +4,7 @@
 #ifndef MIMIBOOT_SIM_PORT_H
 #define MIMIBOOT_SIM_PORT_H
 
-#include "core/mimiboot.h"
+#include "sly/kernel.h"
 #include <setjmp.h>
 
 #define SIM_FLASH_SIZE  (2u << 20)

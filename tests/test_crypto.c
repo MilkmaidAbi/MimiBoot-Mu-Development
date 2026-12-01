@@ -3,7 +3,7 @@
  * Ed25519 (RFC 8032 section 7.1 vectors), plus the negative cases a
  * verifier has to get right. Called from test_mimiboot.c.
  */
-#include "core/mimiboot.h"
+#include "sly/kernel.h"
 #include "tests/wycheproof_ed25519.h"
 #include "tests/wycheproof_p256.h"
 #include <stdio.h>

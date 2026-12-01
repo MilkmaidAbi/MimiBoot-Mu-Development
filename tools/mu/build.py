@@ -18,13 +18,10 @@ from pathlib import Path
 from . import gen
 from .model import ROOT, Config, parse_sectors, parse_size
 
-KOMOREBI_CORE = ["mb_hash", "mb_ed25519", "mb_image", "mb_bcl", "mb_config", "mb_policy", "mb_recv", "mb_console",
-              "mb_control", "mb_grub", "mb_formats", "mb_floor", "mb_ecdsa", "mb_stage0", "mb_smp", "mb_enc", "mb_lms", "mb_mailbox"]
-# a two-stage build's stage 0: check MimiBoot images, keep its records, start one
-STAGE0_CORE = ["mb_hash", "mb_ed25519", "mb_image", "mb_floor", "mb_ecdsa", "mb_stage0", "mb_lms"]
-VENDOR_SOURCES = {"stm32": ["port/stm32/stm32_flash.c", "port/stm32/stm32_periph.c"],
-                  "nrf": ["port/nrf/nrf_flash.c", "port/nrf/nrf_periph.c"],
-                  "samd": ["port/samd/samd_flash.c", "port/samd/samd_periph.c"]}
+from .sources import KERNEL, STAGE0  # noqa: E402
+VENDOR_SOURCES = {"stm32": ["drivers/flash/stm32-flash.c", "soc/st/stm32/periph.c"],
+                  "nrf": ["drivers/flash/nrf-nvmc.c", "soc/nordic/nrf/periph.c"],
+                  "samd": ["drivers/flash/samd-nvmctrl.c", "soc/microchip/samd/periph.c"]}
 
 
 class BuildError(Exception):
@@ -156,9 +153,8 @@ def build_mcu(cfg: Config, out: Path, log=print) -> dict:
     # what gets compiled, and how (the source export writes a Makefile from this)
     recipe = {
         "cc": "arm-none-eabi-gcc",
-        "sources": [f"core/{n}.c" for n in KOMOREBI_CORE] + ["port/cortexm/cm_port.c"] + VENDOR_SOURCES[t.get("vendor")],
-        "headers": ["core/*.h", "include/mimiboot/*.h", "port/cortexm/*.h", f"port/{t.get('vendor')}/*.h",
-                    "third_party/micro-ecc/*"],
+        "sources": list(KERNEL) + ["arch/arm/cortex-m/platform.c"] + VENDOR_SOURCES[t.get("vendor")],
+        "headers": ["include/sly/*.h", "include/slyvixen/*.h", "soc/st/stm32/*.h", "third_party/micro-ecc/*"],
         "usb": bool(cfg.effective("CONSOLE_USB")),
         "cflags": [f"-mcpu={cpu}", "-mthumb", "-std=c11", "-Os", "-g", "-Wall", "-Wextra", "-Wno-unused-parameter",
                    "-ffunction-sections", "-fdata-sections", "-fno-common", "-ffreestanding"]
@@ -170,7 +166,7 @@ def build_mcu(cfg: Config, out: Path, log=print) -> dict:
     if recipe["usb"]:
         recipe["sources"] += gen.USB_SOURCES
         recipe["cflags"] += gen.usb_includes(cfg)
-        recipe["headers"] += ["third_party/tinyusb/src/**/*.h", "port/samd/usb/*.h", "third_party/cmsis/Include/**/*.h",
+        recipe["headers"] += ["third_party/tinyusb/src/**/*.h", "drivers/usb/samd/*.h", "third_party/cmsis/Include/**/*.h",
                               f"third_party/microchip/samd{t.get('series')}/include/**/*.h"]
 
     if cfg.effective("TWO_STAGE"):
@@ -245,7 +241,7 @@ def _build_two_stage(cfg: Config, out: Path, gcc: str, recipe: dict, ram: int, s
         hdr.write_text(gen.mcu_header(cfg, lay, loader_ram, gen.STAGE0_OFF if stage0 else None))
         ld = out / f"{name}.ld"
         ld.write_text(gen.mcu_linker(cfg, length, ram, loader_ram, 0 if measure else stack, origin))
-        srcs = ([f"core/{n}.c" for n in STAGE0_CORE] + ["port/cortexm/cm_port.c"] + vendor_src) if stage0 else recipe["sources"]
+        srcs = (list(STAGE0) + ["arch/arm/cortex-m/platform.c"] + vendor_src) if stage0 else recipe["sources"]
         elf = out / f"{name}.elf"
         _run([gcc, *recipe["cflags"], *defines, f'-DMB_CONFIG_HEADER="{hdr.as_posix()}"', "-I.", "-Iinclude", *srcs,
               *recipe["ldflags"], f"-T{ld.as_posix()}", f"-Wl,-Map={(out / (name + '.map')).as_posix()}", "-o", elf])

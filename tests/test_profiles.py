@@ -5,8 +5,8 @@ import os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE = ["mb_hash", "mb_ed25519", "mb_image", "mb_bcl", "mb_config", "mb_policy", "mb_recv", "mb_console",
-        "mb_control", "mb_grub", "mb_formats", "mb_floor", "mb_ecdsa", "mb_stage0", "mb_smp", "mb_enc", "mb_lms", "mb_mailbox"]
+sys.path.insert(0, str(ROOT / "tools"))
+from mu.sources import KERNEL  # noqa: E402
 OFF_ALL = dict(CONSOLE=0, SHELL=0, SHELL_DIAG=0, RECV=0, CFG_FILE=0, GRUB=0, CONTROL=0, SIGNATURES=0, ANTI_ROLLBACK=0,
                RAM_IMAGES=0, HANDOFF=0, OS_HOOKS=0, CRASH_GUARD=0, TRIAL_WATCHDOG=0)
 NO_TRIAL = dict(AB_TRIAL=0, TRIAL_WATCHDOG=0)
@@ -63,7 +63,7 @@ def build(name, feats, out, expect_ok=True):
     hdr = out / f"cfg_{name}.h"
     hdr.write_text("".join(f"#define {k if k.startswith('MB_') else 'MB_FEAT_' + k} {v}\n" for k, v in feats.items()))
     exe = out / (f"profile_{name}" + (".exe" if os.name == "nt" else ""))
-    src = [f"core/{n}.c" for n in CORE] + ["tests/sim_port.c", "tests/test_profile.c"]
+    src = list(KERNEL) + ["tests/sim_port.c", "tests/test_profile.c"]
     cmd = [compiler(), "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-misleading-indentation",
            "-D_CRT_SECURE_NO_WARNINGS", f'-DMB_CONFIG_HEADER="{hdr.as_posix()}"', "-I.", "-Iinclude", *src, "-o", str(exe)]
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
