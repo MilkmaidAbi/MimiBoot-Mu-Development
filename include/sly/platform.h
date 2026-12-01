@@ -136,6 +136,10 @@ typedef struct sly_console {
 typedef struct sly_watchdog {
     void (*arm)(uint32_t ms);               /* for trial boots */
     void (*disarm)(void);                   /* stop it, or (when it can't be stopped) feed it */
+    /* feed it if it runs, including one the last app started (STM32, nRF and SAM D
+     * watchdogs survive a soft reset and can't be stopped): the kernel calls this
+     * through long checks, hashing images and verifying signatures */
+    void (*feed)(void);
 } sly_watchdog_t;
 
 /* The chip as a whole: time, resets, power, randomness, the menu key */
@@ -201,6 +205,10 @@ typedef struct sly_platform {
 /* all-NULL classes, for platforms without one */
 extern const sly_console_t sly_console_none;
 extern const sly_watchdog_t sly_watchdog_none;
+
+static inline void sly_wdt_feed(const sly_platform_t* p) {
+    if (p->wdt && p->wdt->feed) p->wdt->feed();
+}
 
 /* the layout's flash */
 static inline int sly_flash_read(const sly_platform_t* p, uint32_t off, void* buf, size_t len) {

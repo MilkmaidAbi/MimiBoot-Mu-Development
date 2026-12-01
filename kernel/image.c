@@ -93,6 +93,7 @@ static int hash_flash(const sly_platform_t* p, uint32_t off, uint32_t len, uint8
         if (sly_flash_read(p, off + done, buf, n) != SLY_OK) return SLY_E_IO;
         sly_sha256_update(&s, buf, n);
         done += n;
+        sly_wdt_feed(p);                        // a big image takes a while: a watchdog the app left running
     }
     sly_sha256_final(&s, out);
     return SLY_OK;
@@ -296,6 +297,7 @@ static int lms_check(const sly_platform_t* p, sly_slot_info_t* info) {
     for (int k = 0; k < ring->count; k++) {
         const uint8_t* key = ring->keys[k];
         if (sly_lms_key_id(key) != h->key_id || sly_key_revoked(p, h->key_id)) continue;
+        sly_wdt_feed(p);
         if (sly_lms_verify(h, SLY_IMG_SIGNED_BYTES, key, rd, ctx, len)) {
             info->sig_state = 1;
             info->proof_sig = SLY_PROOF_SIG;
@@ -356,6 +358,7 @@ int sly_image_check_sig(const sly_platform_t* p, sly_slot_info_t* info) {
             const uint8_t* key = p->trust->p256_keys->keys[k];
             if (info->fmt != SLY_FMT_MCUBOOT && key_id_of(key) != h->key_id) continue;
             if (sly_key_revoked(p, key_id_of(key))) continue;
+            sly_wdt_feed(p);
             if (sly_ecdsa_p256_verify(h->signature, digest, key)) {
                 info->sig_state = 1;
                 info->proof_sig = SLY_PROOF_SIG;
@@ -368,6 +371,7 @@ int sly_image_check_sig(const sly_platform_t* p, sly_slot_info_t* info) {
     for (int k = 0; k < p->trust->keys->count; k++) {
         const uint8_t* key = p->trust->keys->keys[k];
         if (sly_key_revoked(p, key_id_of(key))) continue;
+        sly_wdt_feed(p);                            // a check can take seconds on a slow part
         bool ok;
         if (info->fmt == SLY_FMT_MCUBOOT) {
             ok = sly_ed25519_verify(h->signature, h->sha256, 32, key);

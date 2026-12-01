@@ -283,7 +283,9 @@ static const sly_flash_t sim_flash_dev = { .name = "sim-flash", .read = fd_read,
                                            .xip_base = 0 };
 sly_trust_t sim_trust = { .keys = &keyring, .p256_keys = &p256_ring, .require_signature = false };
 sly_console_t sim_console = { .open = f_console_open, .getc = f_getc, .write = f_write };
-sly_watchdog_t sim_wdt = { .arm = f_wdt, .disarm = f_wdt_off };
+uint32_t sim_wdt_feeds;                     /* how often the kernel fed the watchdog */
+static void f_wdt_feed(void) { sim_wdt_feeds++; }
+sly_watchdog_t sim_wdt = { .arm = f_wdt, .disarm = f_wdt_off, .feed = f_wdt_feed };
 sly_sys_t sim_sys = { .time_ms = f_time, .reboot = f_reboot, .reboot_rom = f_rom, .reset_cause = f_cause,
                       .reset_reason = f_reason, .fault_slot = f_fault_slot, .button = f_button, .retains_ram = true };
 sly_boot_t sim_boot = { .can_start = f_can_start, .launch = f_launch, .ram_ptr = f_ram_ptr, .launch_ram = f_launch_ram,

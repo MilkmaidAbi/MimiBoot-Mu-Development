@@ -398,6 +398,14 @@ static void test_protected_floors(void) {
     CHECK(sly_boot_ram(&sim_port, &lg, &cfg, &ram, "") == SLY_E_REFUSED, "signatures required: RAM image below the floor refused");
     sim_trust.require_signature = false;
 
+    printf("the watchdog is fed through long checks (BUGS.md 8)\n");
+    sim_reset();
+    install_raw(SLY_SLOT_GOLDEN, "rescue", SLY_VERSION(1, 0, 0), 0, 5, 20000);
+    sim_wdt_feeds = 0;
+    CHECK(boot() == SLY_SLOT_GOLDEN && sim_wdt_feeds >= 20000 / 256,
+          "hashing a 20000-byte image fed it as it went (%u times): one the app left running can't fire",
+          (unsigned)sim_wdt_feeds);
+
     printf("protected floors: golden\n");
     sim_reset();
     install_raw(SLY_SLOT_GOLDEN, "rescue", SLY_VERSION(1, 2, 0), 0, 5, 20000);

@@ -532,9 +532,10 @@ static const sly_trust_t stage0_trust = {
 };
 static const sly_sys_t stage0_sys = { .fault_slot = fault_slot };
 static const sly_boot_t stage0_boot = { .can_start = can_start };
+static const sly_watchdog_t stage0_wdt = { .feed = mcu_wdt_feed };     // through the stage-1 signature checks
 static const sly_platform_t stage0_port = {
     .name = SLY_BOARD_NAME, .target = SLY_TARGET, .layout = &layout, .arch = SLY_ARCH_ARM,
-    .trust = &stage0_trust, .flash = &internal_flash, .console = &sly_console_none, .wdt = &sly_watchdog_none,
+    .trust = &stage0_trust, .flash = &internal_flash, .console = &sly_console_none, .wdt = &stage0_wdt,
     .sys = &stage0_sys, .boot = &stage0_boot, .store = FLOOR,
 };
 
@@ -650,7 +651,7 @@ static const sly_trust_t trust = {
     .stage1_keys = S1_RING, .stage1_p256_keys = S1_P256_RING, .stage1_lms_keys = S1_LMS_RING,
 };
 static const sly_console_t console = { .open = console_open, .getc = getc_port, .write = write_port };
-static const sly_watchdog_t wdt = { .arm = wd_arm, .disarm = wd_off };
+static const sly_watchdog_t wdt = { .arm = wd_arm, .disarm = wd_off, .feed = mcu_wdt_feed };
 static const sly_sys_t sys = {
     .time_ms = time_ms, .reboot = reboot, .reboot_rom = REBOOT_ROM, .reset_cause = cause, .reset_reason = reason,
     .fault_slot = fault_slot, .random = RANDOM, .button = button, .lockdown = LOCK_TXT DEBUG_TXT,

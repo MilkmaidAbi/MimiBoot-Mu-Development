@@ -57,6 +57,7 @@ extern sly_platform_t sim_port;             /* tests swap the layout and the sto
 extern sly_trust_t sim_trust;               /* ... require_signature, keys */
 extern sly_console_t sim_console;
 extern sly_watchdog_t sim_wdt;
+extern uint32_t sim_wdt_feeds;
 extern sly_sys_t sim_sys;
 extern sly_boot_t sim_boot;
 extern const uint8_t sim_test_secret[32], sim_test_public[32];

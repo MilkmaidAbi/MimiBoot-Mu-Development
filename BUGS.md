@@ -64,11 +64,14 @@ found by reading the code only.
    in its sequence number, which only grows: no challenge comes back after a
    reset. If the record can't be written there is no challenge (`tests/test_auth.c`).
 
-8. **nRF watchdog not fed during signature and hash checks**
+8. **FIXED (not run on hardware): nRF watchdog not fed during signature and hash checks**
    The nRF WDT survives a soft reset. The bootloader feeds it at start, in the
    break-in loop, in getc and during erases, but not during long checks. With
    a short app watchdog, `sly_client_reboot()` could turn into a watchdog reset
-   that the crash-loop guard counts. Not run on hardware.
+   that the crash-loop guard counts. The watchdog class has a `feed` now; the
+   kernel calls it per 256 bytes hashed and before each signature check, on
+   every Cortex-M part (STM32 and SAM D watchdogs can't be stopped either) and
+   in stage 0. Host-tested (the simulator counts feeds); not run on an nRF.
 
 9. **FIXED: An AVR build too big for its boot section failed at link time, not with the
    configurator's message** (`tools/mu/avr.py`). With SPM_API the measuring link
