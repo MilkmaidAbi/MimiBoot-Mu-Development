@@ -14,7 +14,7 @@ subprocess.run([str(exe)],cwd=ROOT,check=True)
 # the console lock: the same core built with CONFIG_CONSOLE_AUTH
 exe2=out/('mimiboot_auth.exe' if os.name=='nt' else 'mimiboot_auth')
 src2=[s for s in src if not s.startswith('tests/test_') and not s.startswith('client/')]+['tests/test_auth.c']
-subprocess.run([cc,'-std=c11','-O1','-g','-Wall','-Wextra','-Werror','-Wno-misleading-indentation','-D_CRT_SECURE_NO_WARNINGS','-DCONFIG_CONSOLE_AUTH=1','-DCONFIG_CFG_SIGNED=1','-DCONFIG_SMP=1','-I.','-Iinclude',*src2,'-o',str(exe2)],cwd=ROOT,check=True)
+subprocess.run([cc,'-std=c11','-O1','-g','-Wall','-Wextra','-Werror','-Wno-misleading-indentation','-D_CRT_SECURE_NO_WARNINGS','-DCONFIG_CONSOLE_AUTH=1','-DCONFIG_CFG_SIGNED=1','-DSLY_TEST_COUNTERS','-DCONFIG_SMP=1','-I.','-Iinclude',*src2,'-o',str(exe2)],cwd=ROOT,check=True)
 subprocess.run([str(exe2)],cwd=ROOT,check=True)
 # the main tests again under AddressSanitizer + UndefinedBehaviorSanitizer (Linux/WSL; SLY_NO_SAN=1 skips):
 # an out-of-range index or a stray read fails the run even when the result happens to look right

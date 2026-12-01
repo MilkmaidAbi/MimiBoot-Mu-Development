@@ -38,10 +38,12 @@ found by reading the code only.
    fresh log). The range check comes first now. Test: `smp_erase_255` on a fresh
    board; `tests/run.py` runs the host tests under ASan + UBSan on Linux.
 
-5. **CFG_SIGNED costs 4 Ed25519 verifications per config load**
+5. **FIXED: CFG_SIGNED cost 4 Ed25519 verifications per config load**
    `state/config.c` `sly_config_load()` calls `newest()` twice, and each call
    verifies both copies' signatures. At the F103's measured 13.2 s per
-   Ed25519 check, that is close to a minute per boot.
+   Ed25519 check, that is close to a minute per boot. Now the copies' CRCs
+   are checked first and only the newer copy's signature (the older one's only
+   if that fails), in one pass: one check per load (`tests/test_auth.c`).
 
 ## From reading
 

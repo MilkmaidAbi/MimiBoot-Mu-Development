@@ -50,8 +50,15 @@ static void put_le32(uint8_t *b, uint32_t v) {
     b[0] = (uint8_t)v; b[1] = (uint8_t)(v >> 8); b[2] = (uint8_t)(v >> 16); b[3] = (uint8_t)(v >> 24);
 }
 
+#ifdef SLY_TEST_COUNTERS
+uint32_t sly_cfg_sig_checks;    /* host tests: how many signature checks a load costs */
+#endif
+
 // Does a trusted key sign this config (version, length, SHA-256 of its text)?
 static bool cfg_sig_ok(const sly_platform_t *p, uint32_t version, uint32_t len, const uint8_t digest[32], const uint8_t sig[64]) {
+#ifdef SLY_TEST_COUNTERS
+    sly_cfg_sig_checks++;
+#endif
     if (!p->trust->keys || !p->trust->keys->count)
         return false;
     cfg_msg_t m;
@@ -340,7 +347,8 @@ static int parse_legacy(const sly_platform_t *p, const char *text, size_t len, s
 // Storage
 // ---------------------------------------------------------------------------
 
-static bool read_copy(const sly_platform_t *p, int i, cfg_hdr_t *h) {
+// A copy whose header and text are intact (magic, CRCs); digest: its text's SHA-256 (CFG_SIGNED)
+static bool read_copy(const sly_platform_t *p, int i, cfg_hdr_t *h, uint8_t digest[32]) {
     const sly_region_t *r = &p->layout->cfg[i];
     if (!r->size || sly_flash_read(p, r->offset, h, sizeof(*h)) != SLY_OK)
         return false;
@@ -363,36 +371,41 @@ static bool read_copy(const sly_platform_t *p, int i, cfg_hdr_t *h) {
     }
     if (crc != h->text_crc)
         return false;
-#if CONFIG_CFG_SIGNED
-    // only a config a trusted key signed, and not older than one already used
-    uint8_t digest[32];
-    sly_sha256_final(&s, digest);
-    if (!(h->flags & CFG_F_SIGNED) || h->version < config_floor(p) || !cfg_sig_ok(p, h->version, h->len, digest, h->sig))
-        return false;
-#endif
+    if (CONFIG_CFG_SIGNED)
+        sly_sha256_final(&s, digest);
     return true;
 }
 
+// CFG_SIGNED: only a config a trusted key signed, and not older than one already used
+static bool trusted(const sly_platform_t *p, const cfg_hdr_t *h, const uint8_t digest[32]) {
+#if CONFIG_CFG_SIGNED
+    return (h->flags & CFG_F_SIGNED) && h->version >= config_floor(p) && cfg_sig_ok(p, h->version, h->len, digest, h->sig);
+#else
+    (void)p, (void)h, (void)digest;
+    return true;
+#endif
+}
+
+// The copy in force: the newer of the intact ones that is trusted. Signatures cost
+// seconds on a slow part, so only the newer copy is checked, and the older one only
+// if that fails: one check per load, not one per copy.
 static int newest(const sly_platform_t *p, cfg_hdr_t *h) {
-    cfg_hdr_t a, b;
-    bool va = read_copy(p, 0, &a), vb = read_copy(p, 1, &b);
-    if (va && vb) {
-        bool pick_b = (int32_t)(b.seq - a.seq) > 0;
-        *h = pick_b ? b : a;
-        return pick_b;
-    }
-    if (va) {
-        *h = a;
-        return 0;
-    }
-    if (vb) {
-        *h = b;
-        return 1;
+    cfg_hdr_t c[2];
+    uint8_t d[2][32];
+    bool ok[2] = { read_copy(p, 0, &c[0], d[0]), read_copy(p, 1, &c[1], d[1]) };
+    int first = ok[0] && ok[1] ? (int32_t)(c[1].seq - c[0].seq) > 0 : ok[1];
+    for (int k = 0; k < 2; k++) {
+        int i = k ? 1 - first : first;
+        if (ok[i] && trusted(p, &c[i], d[i])) {
+            *h = c[i];
+            return i;
+        }
     }
     return -1;
 }
 
-int sly_config_read_text(const sly_platform_t *p, char *buf, size_t cap, uint32_t *seq) {
+// the text of the copy in force, and its header
+static int read_text(const sly_platform_t *p, char *buf, size_t cap, cfg_hdr_t *hp) {
     cfg_hdr_t h;
     int i = newest(p, &h);
     if (i < 0)
@@ -402,24 +415,30 @@ int sly_config_read_text(const sly_platform_t *p, char *buf, size_t cap, uint32_
     if (sly_flash_read(p, p->layout->cfg[i].offset + CFG_HDR, buf, h.len) != SLY_OK)
         return SLY_E_IO;
     buf[h.len] = 0;
-    if (seq)
-        *seq = h.seq;
+    *hp = h;
     return (int)h.len;
+}
+
+int sly_config_read_text(const sly_platform_t *p, char *buf, size_t cap, uint32_t *seq) {
+    cfg_hdr_t h;
+    int n = read_text(p, buf, cap, &h);
+    if (n >= 0 && seq)
+        *seq = h.seq;
+    return n;
 }
 
 int sly_config_load(const sly_platform_t *p, sly_config_t *c) {
     char *text = cfg_source;
-    uint32_t seq = 0;
-    int n = sly_config_read_text(p, text, sizeof(cfg_source), &seq);
+    cfg_hdr_t h;
+    int n = read_text(p, text, sizeof(cfg_source), &h);    // one pass: the text and its version
     if (n < 0) {
         sly_config_builtin(p, c);
         return SLY_OK;
     }
     sly_config_parse(p, text, (size_t)n, c, NULL, 0);
     c->from_flash = true;
-    c->seq = seq;
-    cfg_hdr_t h;
-    c->version = newest(p, &h) >= 0 ? h.version : 0;
+    c->seq = h.seq;
+    c->version = h.version;
     return SLY_OK;
 }
 

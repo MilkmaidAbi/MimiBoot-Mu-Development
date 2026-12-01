@@ -145,9 +145,13 @@ int main(void) {
           "version changed after signing: refused");
     CHECK(sly_config_save_signed(&sim_port, (const char*)cfg_text, tl, CFG_V5_VERSION, cfg_v5_sig) == SLY_OK, "signed config saved");
     sly_config_t cfg;
+    extern uint32_t sly_cfg_sig_checks;
+    sly_cfg_sig_checks = 0;
     sly_config_load(&sim_port, &cfg);
     CHECK(cfg.from_flash && cfg.version == CFG_V5_VERSION && !strcmp(cfg.e[cfg.def].name, "rescue"), "signed config in force (v%u)",
           (unsigned)cfg.version);
+    // seconds each on a slow part (13 s on an STM32F103): one per load, not one per copy per read (BUGS.md 5)
+    CHECK(sly_cfg_sig_checks == 1, "a load checks one signature (%u)", (unsigned)sly_cfg_sig_checks);
     CHECK(sim_power_on() == SIM_BOOTED && sim.booted_slot == SLY_SLOT_GOLDEN, "boots by it");
     uint32_t fl[SLY_FLOOR_COUNT];
     sly_floor_get(&sim_port, fl);
