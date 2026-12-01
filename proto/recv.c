@@ -22,7 +22,7 @@ int sly_sink_slot_tlvs(void* ctx) { (void)ctx; return SLY_E_UNSUPP; }
 static int rd(const sly_recv_t* r, void* dst, size_t n, uint32_t ms) {
     uint8_t* d = dst;
     for (size_t i = 0; i < n; i++) {
-        int c = r->getc(r->ctx, ms);
+        int c = (r->getc)(r->ctx, ms);
         if (c < 0) return SLY_E_TIMEOUT;
         d[i] = (uint8_t)c;
     }
@@ -48,7 +48,7 @@ static int read_key(const sly_recv_t* r) {
     }
     r->puts(r->ctx, "MB KEY\n");
     uint8_t h[2], t[4];
-    if (r->getc(r->ctx, 5000) != 'K' || rd(r, h, 2, 2000) != SLY_OK) return SLY_E_TIMEOUT;
+    if ((r->getc)(r->ctx, 5000) != 'K' || rd(r, h, 2, 2000) != SLY_OK) return SLY_E_TIMEOUT;
     uint32_t len = (uint32_t)h[0] | (uint32_t)h[1] << 8;
     if (len > SLY_ENC_ENV_MAX) return SLY_E_CORRUPT;
     if (rd(r, data, len, 2000) != SLY_OK || rd(r, t, 4, 2000) != SLY_OK) return SLY_E_TIMEOUT;
@@ -68,7 +68,7 @@ static int read_sig(const sly_recv_t* r) {
     }
     r->puts(r->ctx, "MB SIG\n");
     uint8_t h[2], t[4];
-    if (r->getc(r->ctx, 5000) != 'S' || rd(r, h, 2, 2000) != SLY_OK) return SLY_E_TIMEOUT;
+    if ((r->getc)(r->ctx, 5000) != 'S' || rd(r, h, 2, 2000) != SLY_OK) return SLY_E_TIMEOUT;
     uint32_t len = (uint32_t)h[0] | (uint32_t)h[1] << 8;
     if (len > sizeof(sly_upload_sig.buf)) return SLY_E_CORRUPT;
     if (rd(r, sly_upload_sig.buf, len, 2000) != SLY_OK || rd(r, t, 4, 2000) != SLY_OK) return SLY_E_TIMEOUT;
@@ -81,7 +81,7 @@ int sly_recv(const sly_recv_t* r, sly_image_hdr_t* hdr_out) {
     uint16_t max = r->max_frame && r->max_frame <= sizeof(data) ? r->max_frame : (uint16_t)sizeof(data);
     say(r, "MB READY %lu %s\n", max, r->where ? r->where : "-");
     sly_image_hdr_t hdr;
-    int c = r->getc(r->ctx, 30000);
+    int c = (r->getc)(r->ctx, 30000);
     if (c != 'H' || rd(r, &hdr, sizeof(hdr), 2000) != SLY_OK) { r->puts(r->ctx, "MB ERR no header\n"); return SLY_E_TIMEOUT; }
     if (hdr.magic != SLY_IMG_MAGIC || sly_crc32(0, &hdr, offsetof(sly_image_hdr_t, hdr_crc)) != hdr.hdr_crc) {
         r->puts(r->ctx, "MB ERR bad header\n");
@@ -101,7 +101,7 @@ int sly_recv(const sly_recv_t* r, sly_image_hdr_t* hdr_out) {
     }
     r->puts(r->ctx, "MB OK\n");
     for (;;) {
-        c = r->getc(r->ctx, 5000);
+        c = (r->getc)(r->ctx, 5000);
         if (c == 'X' || c < 0) { r->puts(r->ctx, "MB ERR aborted (nothing installed)\n"); rc = SLY_E_TIMEOUT; goto out; }
         if (c == 'E') break;
         if (c != 'D') { r->puts(r->ctx, "MB ERR frame\n"); continue; }

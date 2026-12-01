@@ -353,7 +353,7 @@ typedef struct {
 
 static int ota_getc(void *ctx, uint32_t ms) {
     ota_t *o = ctx;
-    return o->getc(o->io, ms);
+    return (o->getc)(o->io, ms);
 }
 static void ota_puts(void *ctx, const char *s) {
     ota_t *o = ctx;

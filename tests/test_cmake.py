@@ -52,7 +52,7 @@ def one(generator: str, work: Path):
     if rc:
         return
     rc, out = run(["cmake", "--build", b])
-    check("build: bootloader and app", rc == 0 and "Slyvixen bootloader boot" in out and "Packing hello" in out, out)
+    check("build: bootloader and app", rc == 0 and "Slyvixen bootloader boot" in out and (b / "hello.mimg").exists(), out)
     boot_dir = b / "boot"
     for f in ("mimiboot.bin", "build-info.json", "sly_config.cmake", "config.json", "build.d", "compile_commands.json"):
         check(f"boot/{f}", (boot_dir / f).exists())

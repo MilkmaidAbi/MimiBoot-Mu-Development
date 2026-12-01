@@ -14,7 +14,7 @@ static size_t sn;
 static void put(uint8_t b) { if (sn < sizeof(script)) script[sn++] = b; }
 static void put32(uint32_t v) { for (int i = 0; i < 4; i++) put((uint8_t)(v >> (8 * i))); }
 
-static int r_getc(void* io, uint32_t ms) { (void)io; return sim_console.getc(ms); }
+static int r_getc(void* io, uint32_t ms) { (void)io; return (sim_console.getc)(ms); }
 static void r_puts(void* io, const char* s) { (void)io; sim_console.write(s, strlen(s)); }
 
 static const uint8_t dev_key[32] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,

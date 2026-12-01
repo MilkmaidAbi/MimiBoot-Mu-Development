@@ -57,7 +57,7 @@ static void fmt_version(char* out, size_t cap, uint32_t v) {
              (unsigned long)SLY_VERSION_PATCH(v));
 }
 
-static int getc_wait(const sly_platform_t* p, uint32_t ms) { return p->console->getc ? p->console->getc(ms) : -1; }
+static int getc_wait(const sly_platform_t* p, uint32_t ms) { return p->console->getc ? (p->console->getc)(ms) : -1; }
 
 /* One key for the menu or the line editor. With SMP, a line starting with an
  * SMP marker is mcumgr talking: it goes to sly_smp_frame and the caller sees

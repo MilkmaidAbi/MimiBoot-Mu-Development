@@ -52,9 +52,9 @@ static void packet(const uint8_t* m, size_t n) {
 static void run(void* ctx) {
     (void)ctx;
     for (;;) {
-        int c = sim_console.getc(10);
+        int c = (sim_console.getc)(10);
         if (c == 0x06 || c == 0x04) {
-            int d = sim_console.getc(10);
+            int d = (sim_console.getc)(10);
             sly_smp_frame(&sim_port, &log_, locked, c == 0x06 && d == 0x09);
         }
     }

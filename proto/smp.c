@@ -704,7 +704,7 @@ void sly_smp_frame(const sly_platform_t* p, sly_bcl_t* log, bool locked, bool fi
     uint32_t acc = 0;
     int bits = 0;
     for (int guard = 0; guard < 4096; guard++) {
-        int c = p->console->getc ? p->console->getc(200) : -1;
+        int c = p->console->getc ? (p->console->getc)(200) : -1;
         if (c < 0) { pkt_open = false; return; }        // the line stopped: drop the packet
         if (c == '\n') break;
         if (c == '\r') continue;
