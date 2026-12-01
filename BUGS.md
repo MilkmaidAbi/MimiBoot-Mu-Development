@@ -1,0 +1,69 @@
+# Known bugs carried over from MimiBoot-Mu 3.0.0
+
+Found in a code study of MimiBoot-Mu (commit 621e364) before the port. They are
+kept as-is while Slyvixen reaches parity with that code: every step of the port
+is checked against byte-identical binaries, and a fix would break that check.
+Each one gets fixed after parity, together with a regression test.
+
+"Reproduced" means a host-simulator test showed it; "from reading" means it was
+found by reading the code only.
+
+## Reproduced
+
+1. **MCUboot security counter taken from the unprotected TLV area** (high)
+   `kernel/formats.c` `walk()` reads `TLV_SEC_CNT` from both TLV areas, and the
+   unprotected one wins. The image hash and signature cover only the header,
+   the image and the protected TLVs. A validly signed old image with an extra
+   unprotected SEC_CNT boots below the rollback floor (also with signatures
+   required). Once confirmed, it raises the protected floor store to the forged
+   value, which can't be lowered. Same class as MCUboot's CVE-2024-32883.
+   Fix: take SEC_CNT from the protected area only.
+
+2. **Golden version floor not re-checked once the log knows the image**
+   `golden_too_old()` (`kernel/policy.c`) runs only in `reconcile()` for images
+   the log hasn't seen; `admit()` never checks golden against the protected
+   golden floor. A log record (app-writable) that marks an older golden image
+   NEW boots it.
+
+3. **An SMP upload can erase the active, confirmed image**
+   `proto/smp.c` `image_erase()` refuses the active GOOD slot, but
+   `image_upload()` with `"image": N` naming that slot erases it on the first
+   chunk. SECURITY.md says SMP never erases the active confirmed image.
+
+4. **Out-of-bounds read in SMP erase**
+   `proto/smp.c:582` indexes `log->cur.slot[slot]` before
+   `slot_ok_for_writes()` range-checks `slot` (UBSan: index 255 out of bounds
+   with `"slot": 255` on a fresh log). Fix: check first.
+
+5. **CFG_SIGNED costs 4 Ed25519 verifications per config load**
+   `state/config.c` `sly_config_load()` calls `newest()` twice, and each call
+   verifies both copies' signatures. At the F103's measured 13.2 s per
+   Ed25519 check, that is close to a minute per boot.
+
+## From reading
+
+6. **MCUboot RAM-load images can never boot** `kernel/policy.c` `stage_ram()`
+   hashes the copied payload and compares it with the MCUboot digest, which
+   covers header + image + protected TLVs. They never match, and the image is
+   marked "bad hash" (fails closed).
+
+7. **Console unlock challenge can repeat on chips without a hardware RNG**
+   (`console/console.c` `make_nonce`, every chip but nRF) The nonce is built
+   from the boot count, a session counter and milliseconds since reset. The
+   boot count doesn't change while the board sits at the console, so a
+   recorded unlock can be replayed after a reset at the same millisecond.
+   docs/SECURITY.md says an attacker would first need to reset the boot log.
+
+8. **nRF watchdog not fed during signature and hash checks**
+   The nRF WDT survives a soft reset. The bootloader feeds it at start, in the
+   break-in loop, in getc and during erases, but not during long checks. With
+   a short app watchdog, `sly_client_reboot()` could turn into a watchdog reset
+   that the crash-loop guard counts. Not run on hardware.
+
+## Documentation
+
+- docs/ZEPHYR-FREERTOS.md and docs/OPTIONS.md (IMG_MCUBOOT help) say SMP
+  uploads aren't supported; they are (`proto/smp.c`, CONFIG_SMP).
+- `include/sly/kernel.h` mentions `mb_watch.c` / `mb_gfx.c`, which don't exist.
+- tests/build.sh is stale (misses lms, mailbox and the ctl library); tests/run.py
+  is the real entry point.
