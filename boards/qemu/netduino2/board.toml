@@ -6,3 +6,6 @@ tx = "A9"
 rx = "A10"
 af = 7
 status = "built"
+
+[qemu]                                  # mu run
+machine = "netduino2"

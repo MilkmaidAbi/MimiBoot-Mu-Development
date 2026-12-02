@@ -7,3 +7,7 @@ rx = "A10"
 led = "C9"
 led_active_high = true
 status = "emulator"
+probe = "stlink"                        # the debug probe on the board (mu flash)
+
+[qemu]                                  # mu run
+machine = "stm32vldiscovery"

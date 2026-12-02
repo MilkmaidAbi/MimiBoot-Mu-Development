@@ -10,3 +10,4 @@ led_active_high = true
 button = "C13"
 button_active_high = true
 status = "built"
+probe = "stlink"                        # the debug probe on the board (mu flash)

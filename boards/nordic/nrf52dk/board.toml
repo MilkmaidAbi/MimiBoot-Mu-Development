@@ -6,3 +6,4 @@ rx = "P0.08"
 led = "P0.17"
 button = "P0.13"
 status = "built"
+probe = "jlink"                        # the debug probe on the board (mu flash)

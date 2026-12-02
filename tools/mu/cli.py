@@ -24,6 +24,8 @@ Build
   mu matrix [--boards B,..] [--presets P,..] [-j N] [--json]   many boards x presets, in parallel
   mu space [-o DIR] [--no-build] [--json]   where the flash and RAM go, and what would free some
   mu layout [--json]                        the flash layout, without building
+  mu run [--image F [--slot a]] [--seconds N]   the bootloader in QEMU (emulated boards); this terminal is its console
+  mu flash [--tool T] [--dry-run] ...       onto a board: probe-rs / OpenOCD, avrdude (ISP), picotool
   mu export FORMAT [-o FILE]                the configuration as json / cmake / make / env / header
   mu sources [boot|stage0|client]           the files that image is built from (the Kbuild files)
 
@@ -597,6 +599,57 @@ def cmd_space(a, db: Db):
     sys.stdout.write(space.text(d))
 
 
+def cmd_run(a, db: Db):
+    from . import run as murun
+    cfg = load(a, db)
+    out = (Path(a.out) if a.out else cfg.output_dir()).resolve()
+    if not murun.available(cfg):
+        emulated = ", ".join(sorted(n for n, b in db.boards.items() if b.get("qemu")))
+        raise Fail(f"{cfg.board} has no QEMU machine; boards QEMU emulates: {emulated}")
+    if not a.no_build:
+        try:
+            mubuild.build(cfg, out, log=lambda *x: None, config_path=config_path(a))
+        except mubuild.BuildError as e:
+            raise Fail(f"build failed: {e}")
+    try:
+        cmd = murun.prepare(cfg, out, Path(a.image) if a.image else None, a.slot, a.fresh)
+    except murun.RunError as e:
+        raise Fail(str(e))
+    if a.print_cmd:
+        print(" ".join(cmd))
+        return
+    if a.seconds is None:
+        print(f"{cfg.board} in QEMU ({cmd[0]} -M {cmd[2]}); the console is this terminal. Ctrl-A X quits.",
+              file=sys.stderr)
+    rc = murun.run(cmd, a.seconds)
+    if rc:
+        raise SystemExit(rc)
+
+
+def cmd_flash(a, db: Db):
+    from . import flash as muflash
+    cfg = load(a, db)
+    out = (Path(a.out) if a.out else cfg.output_dir()).resolve()
+    if not a.no_build:
+        try:
+            mubuild.build(cfg, out, log=lambda *x: None, config_path=config_path(a))
+        except mubuild.BuildError as e:
+            raise Fail(f"build failed: {e}")
+    try:
+        tool, cmds = muflash.plan(cfg, out, a.tool, a.interface, a.probe, a.programmer, a.port, a.fuses,
+                                  Path(a.image) if a.image else None, a.slot)
+    except muflash.FlashError as e:
+        raise Fail(str(e))
+    for c in cmds:
+        print("$ " + " ".join(f"'{x}'" if " " in x else x for x in c))
+    if a.dry_run:
+        return
+    rc = muflash.run(cmds)
+    if rc:
+        raise Fail(f"{tool} failed (exit status {rc})")
+    print(f"flashed {cfg.board} with {tool}")
+
+
 def cmd_layout(a, db: Db):
     cfg = load(a, db)
     if cfg.t.build != "mcu":
@@ -757,6 +810,26 @@ def parser() -> argparse.ArgumentParser:
     s = cmd("space", cmd_space, "where the flash and RAM go", True)
     s.add_argument("-o", "--out", help="build folder (default: OUTPUT_DIR/<board>)")
     s.add_argument("--no-build", action="store_true", help="report on the build already in the folder")
+    s = cmd("flash", cmd_flash, "put the build on a board: probe-rs or OpenOCD, avrdude, picotool")
+    s.add_argument("--tool", choices=["probe-rs", "openocd", "avrdude", "picotool"], help="default: the first installed")
+    s.add_argument("--interface", help="OpenOCD: the debug probe (stlink, cmsis-dap, jlink); default: the board's")
+    s.add_argument("--probe", help="which probe, when several are attached (serial number)")
+    s.add_argument("--programmer", help="AVR: the ISP programmer (usbasp, avrisp, stk500v1 = Arduino as ISP ...)")
+    s.add_argument("--port", help="AVR: the programmer's serial port")
+    s.add_argument("--fuses", action="store_true", help="AVR: also write the boot-section fuse the build needs")
+    s.add_argument("--image", help="also put this image in a slot (mbtool pack output)")
+    s.add_argument("--slot", default="a")
+    s.add_argument("--dry-run", action="store_true", help="print what would run, run nothing")
+    s.add_argument("--no-build", action="store_true", help="flash the build already in the folder")
+    s.add_argument("-o", "--out", help="build folder (default: OUTPUT_DIR/<board>)")
+    s = cmd("run", cmd_run, "the bootloader in QEMU (boards QEMU emulates); the console is this terminal")
+    s.add_argument("--image", help="an image to put in a slot first (mbtool pack output)")
+    s.add_argument("--slot", default="a", help="which slot (default a)")
+    s.add_argument("--seconds", type=float, help="run this long and print what it said (scripts, tests)")
+    s.add_argument("--fresh", action="store_true", help="blank flash: forget the boot log and uploads of earlier runs")
+    s.add_argument("--no-build", action="store_true", help="use the build already in the folder")
+    s.add_argument("-o", "--out", help="build folder (default: OUTPUT_DIR/<board>)")
+    s.add_argument("--print-cmd", action="store_true", help="print the QEMU command instead of running it")
     s = cmd("layout", cmd_layout, "the flash layout, without building", True)
     s.add_argument("-o", "--out", help="also write layout.json, app-slot-*.ld and the Zephyr overlay there")
     s = cmd("sources", cmd_sources, "the files an image is built from (the Kbuild files, for this .config)", True)

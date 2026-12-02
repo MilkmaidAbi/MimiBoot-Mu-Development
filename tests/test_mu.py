@@ -212,6 +212,37 @@ def cli_checks(work: Path, build: bool):
     mu("-c", "data", "build", "-o", w / "data-out", cwd=w)
     cm = (w / "data-out/sly_config.cmake").read_text()
     check("DATA_SIZE in sly_config.cmake", "SLYVIXEN_DATA_SIZE 131072" in cm, cm[-600:])
+    import shutil
+    if shutil.which("qemu-system-arm"):
+        mu("-c", "q.cfg", "defconfig", "netduinoplus2", cwd=w)
+        r = mu("-c", "q.cfg", "run", "-o", w / "qout", "--seconds", "3", cwd=w)
+        check("run: the bootloader comes up in QEMU", "nothing bootable" in r.stdout, r.stdout[-600:])
+        r = mu("-c", "q.cfg", "run", "-o", w / "qout", "--image", "nope.mimg", "--no-build", cwd=w, ok=False)
+        check("run: a missing image is an error, not a hang", r.returncode == 1, r.stderr)
+    # mu flash: what it would run (no board attached here); names checked by the tools that are installed
+    from mu import flash as muflash
+    if shutil.which("openocd"):
+        r = mu("-c", "f.cfg", "defconfig", "nucleo-f411re", cwd=w)
+        r = mu("-c", "f.cfg", "flash", "--dry-run", "--tool", "openocd", "-o", w / "fout", cwd=w)
+        check("flash: OpenOCD with the board's ST-LINK and the F4 target",
+              "interface/stlink.cfg" in r.stdout and "target/stm32f4x.cfg" in r.stdout and "verify" in r.stdout, r.stdout)
+        r = mu("-c", "f2.cfg", "defconfig", "bluepill", cwd=w)
+        r = mu("-c", "f2.cfg", "flash", "--dry-run", "--tool", "openocd", "-o", w / "f2out", cwd=w, ok=False)
+        check("flash: a board without a probe on it asks which one", r.returncode == 1 and "--interface" in r.stderr, r.stderr)
+    db = Db()
+    for b in ("nucleo-f411re", "nrf52840dk", "microbit", "arduino-zero", "feather-m4"):
+        probs = muflash.check_names(Config(db, b))
+        check(f"flash: {b}'s probe-rs chip and OpenOCD scripts exist (where installed)", not probs, probs)
+    if shutil.which("avrdude"):
+        mu("-c", "u.cfg", "defconfig", "uno", cwd=w)
+        r = mu("-c", "u.cfg", "flash", "--dry-run", "-o", w / "uout", "--programmer", "usbasp", cwd=w)
+        check("flash: avrdude with the part id, no fuses unless asked", "-p m328p" in r.stdout and "hfuse" not in r.stdout,
+              r.stdout)
+    r = mu("-c", "r.cfg", "defconfig", "riscv-virt", cwd=w)
+    r = mu("-c", "r.cfg", "flash", "--dry-run", "--no-build", "-o", w / "nothing", cwd=w, ok=False)
+    check("flash: an emulated machine points at mu run", r.returncode == 1 and "mu run" in r.stderr, r.stderr)
+    r = mu("run", "-o", w / "x", cwd=w, ok=False)
+    check("run: a board QEMU doesn't emulate is refused", r.returncode == 1 and "QEMU" in r.stderr, r.stderr)
     r = mu("matrix", "--boards", "uno,nucleo-f411re", "--presets", "defaults,minimal", "-j", "2", "--json",
            "-o", w / "matrix", cwd=w)
     mj = json.loads(r.stdout) if r.stdout.strip().startswith("{") else {}

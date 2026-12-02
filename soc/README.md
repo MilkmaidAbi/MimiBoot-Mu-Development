@@ -36,6 +36,14 @@ sets `flash` itself).
 | `build` | `mcu` (arm-none-eabi-gcc, no SDK), `pico` (Pico SDK), `avr` (avr-gcc) |
 | `flash`, `ram` | sizes: `"64K"`, `"1M"` |
 
+### Programming (`mu flash`)
+
+| key | meaning |
+|---|---|
+| `openocd` | the family's OpenOCD target script (`target/<this>.cfg`) |
+| `probe_rs` | the chip's name in `probe-rs chip list`, when the rule (STM32F411RE, nRF52840_xxAA, ATSAMD21G18A) doesn't give it |
+| `avrdude_part` | the part id for `avrdude -p`, when it isn't `m` + the number (m328p) |
+
 ### Bare-metal Cortex-M (`build = "mcu"`)
 
 | key | meaning |

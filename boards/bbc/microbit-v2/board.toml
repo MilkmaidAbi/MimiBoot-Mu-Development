@@ -5,3 +5,4 @@ tx = "P0.06"
 rx = "P1.08"
 button = "P0.14"
 status = "built"
+probe = "cmsis-dap"                        # the debug probe on the board (mu flash)

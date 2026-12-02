@@ -3,6 +3,7 @@
 # The keys are described in soc/README.md.
 
 [family]
+openocd = "stm32l4x"                 # mu flash: OpenOCD target/<this>.cfg
 maker = "st"
 core = "komorebi"
 build = "mcu"

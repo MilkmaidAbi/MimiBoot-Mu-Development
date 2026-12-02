@@ -30,6 +30,8 @@ chip's (`flash = "16M"` for a board with a bigger flash chip than usual).
 | `f_cpu` | AVR: the clock (`-DF_CPU`) |
 | `pico_board` | RP: the Pico SDK's `PICO_BOARD` |
 | `console` | a board-built board: its console, for the picker |
+| `probe` | the debug probe on the board, for `mu flash` with OpenOCD: `stlink`, `jlink`, `cmsis-dap` |
+| `[qemu]` | the board runs in QEMU (`mu run`): `machine`, and for parallel-flash machines `pflash`, `bank_size`, `slots` (tools/mu/run.py) |
 | `flash` | a board whose flash differs from its chip's |
 
 Pins: `"A9"` / `"PC13"` on STM32, AVR and SAM D; `"P0.06"` on nRF.

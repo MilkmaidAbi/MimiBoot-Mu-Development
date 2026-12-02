@@ -10,3 +10,4 @@ txpo = 1
 led = "PA17"
 led_active_high = true
 status = "built"
+probe = "cmsis-dap"                        # the debug probe on the board (mu flash)

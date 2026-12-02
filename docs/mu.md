@@ -83,6 +83,8 @@ Choices take their value names (`LAYOUT=ab+golden`) or their member symbols
 | `matrix [--boards B,..] [--presets P,..] [--set ID=V] [-j N]` | many boards × presets in parallel; `matrix.json` |
 | `space [-o DIR] [--no-build]` | flash and RAM by directory, file and symbol; the layout; the biggest savings |
 | `layout [-o DIR]` | the flash layout without building (`-o`: also its files) |
+| `flash [--tool T] [--interface I] [--programmer P] [--fuses] [--image F] [--dry-run]` | onto a board: probe-rs (any probe) or OpenOCD (the board's `probe`, or `--interface`) for Cortex-M, avrdude over ISP for AVR (fuses only with `--fuses`), picotool for RP. Prints each command before it runs |
+| `run [--image F [--slot a]] [--seconds N] [--fresh]` | the bootloader in QEMU, this terminal its console (Ctrl-A X quits): netduinoplus2, netduino2, stm32vldiscovery, microbit, riscv-virt (board.toml `[qemu]`) |
 | `export json\|cmake\|make\|env\|header` | the configuration for another tool |
 | `toolchains`, `sizes`, `docs`, `site DIR` | maintenance |
 

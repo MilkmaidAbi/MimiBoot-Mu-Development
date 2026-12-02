@@ -14,3 +14,12 @@ link = "link.ld"                        # in this directory
 header = "board.h"                      # included by the generated config header
 flash_base = 0x20000000                 # where the bootloader runs (flash bank 0)
 region = "256K"                         # what link.ld gives it
+
+# mu run: the bootloader in bank 0, the layout (boot log, config, slots) in bank 1
+[qemu]
+binary = "qemu-system-riscv32"
+machine = "virt"
+args = ["-bios", "none"]
+pflash = 2                              # banks, 32 MB each
+bank_size = "32M"
+slots = { a = 0x100000, b = 0x500000, g = 0x900000, c = 0xB00000 }   # in bank 1 (board.c)

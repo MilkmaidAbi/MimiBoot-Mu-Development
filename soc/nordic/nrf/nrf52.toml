@@ -3,6 +3,7 @@
 # The keys are described in soc/README.md.
 
 [family]
+openocd = "nrf52"                 # mu flash: OpenOCD target/<this>.cfg
 maker = "nordic"
 core = "komorebi"
 build = "mcu"

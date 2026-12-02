@@ -3,6 +3,7 @@
 # The keys are described in soc/README.md.
 
 [family]
+openocd = "atsame5x"                 # mu flash: OpenOCD target/<this>.cfg
 maker = "microchip"
 core = "komorebi"
 build = "mcu"

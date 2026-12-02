@@ -8,3 +8,4 @@ af = 1
 led = "C6"
 led_active_high = true
 status = "built"
+probe = "stlink"                        # the debug probe on the board (mu flash)

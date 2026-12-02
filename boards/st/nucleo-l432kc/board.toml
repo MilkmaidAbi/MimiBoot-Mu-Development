@@ -9,3 +9,4 @@ rx_af = 3
 led = "B3"
 led_active_high = true
 status = "built"
+probe = "stlink"                        # the debug probe on the board (mu flash)
